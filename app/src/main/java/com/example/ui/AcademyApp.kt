@@ -59,13 +59,18 @@ import com.example.auth.signOutUser
 import com.example.data.AcademyProfile
 import com.example.data.AcademyRepository
 import com.example.data.Course
+import com.example.data.CourseEnrollment
 import com.example.data.ExamResult
 import com.example.data.GalleryPhoto
 import com.example.data.InteractiveExam
 import com.example.data.Teacher
 import com.example.data.UiState
 import com.example.data.VideoLesson
+import com.example.data.AccessCode
+import com.example.ui.components.QuickRenameAcademyDialog
+import com.example.ui.components.RedeemCodeDialog
 import com.example.ui.screens.AcademyProfileSheet
+import com.example.ui.screens.AccessCodeEditorSheet
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ControlPanelScreen
 import com.example.ui.screens.CourseEditorSheet
@@ -154,6 +159,8 @@ private fun AcademyMainContent(
     val galleryState by viewModel.galleryState.collectAsStateWithLifecycle()
     val examsState by viewModel.examsState.collectAsStateWithLifecycle()
     val resultsState by viewModel.examResultsState.collectAsStateWithLifecycle()
+    val accessCodesState by viewModel.accessCodesState.collectAsStateWithLifecycle()
+    val enrollmentsState by viewModel.enrollmentsState.collectAsStateWithLifecycle()
     val isBusy by viewModel.busy.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
@@ -163,7 +170,17 @@ private fun AcademyMainContent(
     }
 
     // Surface Firestore stream errors without crashing
-    val firstError = listOf(profileState, teachersState, coursesState, videosState, galleryState, examsState, resultsState)
+    val firstError = listOf(
+        profileState,
+        teachersState,
+        coursesState,
+        videosState,
+        galleryState,
+        examsState,
+        resultsState,
+        accessCodesState,
+        enrollmentsState
+    )
         .filterIsInstance<UiState.Error>()
         .firstOrNull()
     LaunchedEffect(firstError?.message) {
@@ -179,14 +196,19 @@ private fun AcademyMainContent(
     val gallery: List<GalleryPhoto> = (galleryState as? UiState.Success)?.data ?: emptyList()
     val exams: List<InteractiveExam> = (examsState as? UiState.Success)?.data ?: emptyList()
     val results: List<ExamResult> = (resultsState as? UiState.Success)?.data ?: emptyList()
+    val accessCodes: List<AccessCode> = (accessCodesState as? UiState.Success)?.data ?: emptyList()
+    val enrollments: List<CourseEnrollment> = (enrollmentsState as? UiState.Success)?.data ?: emptyList()
 
     val isInitialLoading = profileState is UiState.Loading && coursesState is UiState.Loading
 
     var currentTab by remember { mutableIntStateOf(0) }
     var activeExam by remember { mutableStateOf<InteractiveExam?>(null) }
 
-    // Dashboard Editor Sheets
+    // Dashboard Editor Sheets & Dialogs
     var showProfileSheet by remember { mutableStateOf(false) }
+    var showQuickRenameDialog by remember { mutableStateOf(false) }
+    var redeemingCourse by remember { mutableStateOf<Course?>(null) }
+    var showAccessCodeSheet by remember { mutableStateOf(false) }
     var editingTeacher by remember { mutableStateOf<Teacher?>(null) }
     var showTeacherSheet by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<Course?>(null) }
@@ -289,24 +311,28 @@ private fun AcademyMainContent(
                                 videos = videos,
                                 gallery = gallery,
                                 exams = exams,
+                                enrollments = enrollments,
                                 isBusy = isBusy,
                                 onSeedStarter = { viewModel.seedStarterAcademy() },
+                                onQuickRename = { showQuickRenameDialog = true },
                                 onEditProfile = { showProfileSheet = true },
                                 onNavigateCourses = { currentTab = 1 },
                                 onNavigateTeachers = { currentTab = 2 },
-                                onNavigateExams = { currentTab = 3 },
                                 onNavigateDashboard = { currentTab = 4 },
                                 onOpenVideo = openVideoUrl,
                                 onStartExam = { exam ->
                                     activeExam = exam
                                     currentTab = 3
-                                }
+                                },
+                                onRedeemCourse = { course -> redeemingCourse = course }
                             )
 
                             1 -> CoursesAndVideosScreen(
                                 courses = courses,
                                 videos = videos,
+                                enrollments = enrollments,
                                 onOpenVideo = openVideoUrl,
+                                onRedeemCourse = { course -> redeemingCourse = course },
                                 onAddFromDashboard = { currentTab = 4 }
                             )
 
@@ -336,11 +362,17 @@ private fun AcademyMainContent(
                                 gallery = gallery,
                                 exams = exams,
                                 results = results,
+                                accessCodes = accessCodes,
+                                enrollments = enrollments,
                                 userEmail = userEmail,
                                 onEditProfile = { showProfileSheet = true },
+                                onQuickRename = { showQuickRenameDialog = true },
                                 onAddOrEditTeacher = {
                                     editingTeacher = it
                                     showTeacherSheet = true
+                                },
+                                onToggleTeacherAvailable = { id, available ->
+                                    viewModel.toggleTeacherAvailability(id, available)
                                 },
                                 onDeleteTeacher = { viewModel.deleteTeacher(it) },
                                 onAddOrEditCourse = {
@@ -363,6 +395,23 @@ private fun AcademyMainContent(
                                     showExamSheet = true
                                 },
                                 onDeleteExam = { viewModel.deleteExam(it) },
+                                onAddAccessCode = { showAccessCodeSheet = true },
+                                onGenerateBatchCodes = {
+                                    viewModel.generateAccessCodeBatch(
+                                        count = 5,
+                                        courseId = "",
+                                        courseTitle = "جميع الكورسات المدفوعة (VIP)",
+                                        maxUses = 1L,
+                                        note = "دفعة سريعة تلقائية"
+                                    )
+                                },
+                                onToggleCodeActive = { id, active ->
+                                    viewModel.toggleAccessCodeActive(id, active)
+                                },
+                                onDeleteAccessCode = { viewModel.deleteAccessCode(it) },
+                                onCopyMessage = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                },
                                 onSeedStarter = { viewModel.seedStarterAcademy() },
                                 onSignOut = {
                                     signOutUser(credentialManager, scope)
@@ -417,6 +466,34 @@ private fun AcademyMainContent(
             existing = editingExam,
             onSave = { viewModel.saveExam(it) },
             onDismiss = { showExamSheet = false }
+        )
+    }
+    if (showQuickRenameDialog) {
+        QuickRenameAcademyDialog(
+            currentName = profile?.name ?: "منار أكاديمي",
+            currentTagline = profile?.tagline ?: "نصنع التميز التعليمي بأحدث الأساليب",
+            currentAnnouncement = profile?.announcementText.orEmpty(),
+            onSave = { newName, newTagline, newAnnouncement ->
+                viewModel.quickRenameAcademy(newName, newTagline, newAnnouncement, profile != null)
+            },
+            onDismiss = { showQuickRenameDialog = false }
+        )
+    }
+    redeemingCourse?.let { course ->
+        RedeemCodeDialog(
+            course = course,
+            isBusy = isBusy,
+            onRedeem = { code, studentName, onDone ->
+                viewModel.redeemAccessCode(course, code, studentName, onDone)
+            },
+            onDismiss = { redeemingCourse = null }
+        )
+    }
+    if (showAccessCodeSheet) {
+        AccessCodeEditorSheet(
+            courses = courses,
+            onSave = { viewModel.createAccessCode(it) },
+            onDismiss = { showAccessCodeSheet = false }
         )
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Button
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.AcademyPresets
 import com.example.data.AcademyProfile
+import com.example.data.AccessCode
 import com.example.data.Course
 import com.example.data.ExamQuestion
 import com.example.data.GalleryPhoto
@@ -131,6 +133,7 @@ fun AcademyProfileSheet(
     var heroImageKey by remember { mutableStateOf(existing?.heroImageKey ?: "hero") }
     var heroImageUrl by remember { mutableStateOf(existing?.heroImageUrl.orEmpty()) }
     var heroImageData by remember { mutableStateOf(existing?.heroImageData.orEmpty()) }
+    var announcementText by remember { mutableStateOf(existing?.announcementText.orEmpty()) }
 
     EditorSheetScaffold(
         title = "هوية الأكاديمية والسنتر",
@@ -147,7 +150,8 @@ fun AcademyProfileSheet(
                     studentsCount = studentsCount.toLongOrNull()?.coerceIn(0L, 1_000_000L) ?: 0L,
                     heroImageKey = heroImageKey,
                     heroImageUrl = heroImageUrl.trim(),
-                    heroImageData = heroImageData
+                    heroImageData = heroImageData,
+                    announcementText = announcementText.trim()
                 ),
                 existing != null
             )
@@ -168,6 +172,14 @@ fun AcademyProfileSheet(
             onValueChange = { tagline = it },
             label = { Text("الشعار النصي المختصر") },
             singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = announcementText,
+            onValueChange = { announcementText = it },
+            label = { Text("شريط الإعلانات المتحرك في الرئيسية") },
+            maxLines = 2,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         )
@@ -234,6 +246,7 @@ fun TeacherEditorSheet(
     var imageKey by remember { mutableStateOf(existing?.imageKey ?: "math") }
     var imageUrl by remember { mutableStateOf(existing?.imageUrl.orEmpty()) }
     var imageData by remember { mutableStateOf(existing?.imageData.orEmpty()) }
+    var availableNow by remember { mutableStateOf(existing?.availableNow ?: true) }
 
     EditorSheetScaffold(
         title = if (existing == null) "إضافة مدرس جديد" else "تعديل بيانات المدرس",
@@ -250,7 +263,8 @@ fun TeacherEditorSheet(
                     avatarColorHex = colorHex,
                     imageKey = imageKey,
                     imageUrl = imageUrl.trim(),
-                    imageData = imageData
+                    imageData = imageData,
+                    availableNow = availableNow
                 )
             )
             onDismiss()
@@ -321,6 +335,21 @@ fun TeacherEditorSheet(
                 }
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("متاح الآن في الهيدر المتحرك", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "يظهر المدرس مع شارة التواجد المباشر أعلى الرئيسية",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = availableNow, onCheckedChange = { availableNow = it })
+        }
         ImagePickerField(
             imageKey = imageKey,
             imageUrl = imageUrl,
@@ -348,6 +377,9 @@ fun CourseEditorSheet(
     var lessonsCount by remember { mutableStateOf((existing?.lessonsCount ?: 12L).toString()) }
     var durationHours by remember { mutableStateOf((existing?.durationHours ?: 10L).toString()) }
     var priceText by remember { mutableStateOf(existing?.priceText ?: "مجاني") }
+    var paid by remember { mutableStateOf(existing?.paid ?: false) }
+    var priceAmount by remember { mutableStateOf((existing?.priceAmount ?: 0L).toString()) }
+    var requiresCode by remember { mutableStateOf(existing?.requiresCode ?: false) }
     var featured by remember { mutableStateOf(existing?.featured ?: true) }
     var imageKey by remember { mutableStateOf(existing?.imageKey ?: "science") }
     var imageUrl by remember { mutableStateOf(existing?.imageUrl.orEmpty()) }
@@ -357,6 +389,13 @@ fun CourseEditorSheet(
         title = if (existing == null) "إضافة كورس جديد" else "تعديل الكورس",
         saveEnabled = title.trim().isNotEmpty() && subject.trim().isNotEmpty(),
         onSave = {
+            val numericPrice = if (paid) (priceAmount.toLongOrNull()?.coerceIn(0L, 1_000_000L) ?: 0L) else 0L
+            val resolvedPriceText = when {
+                !paid -> priceText.trim().ifBlank { "مجاني" }
+                priceText.trim().isNotBlank() && priceText.trim() != "مجاني" -> priceText.trim()
+                numericPrice > 0L -> "$numericPrice ج.م"
+                else -> "مدفوع"
+            }
             onSave(
                 Course(
                     id = existing?.id.orEmpty(),
@@ -368,7 +407,10 @@ fun CourseEditorSheet(
                     teacherName = teacherName.trim(),
                     lessonsCount = lessonsCount.toLongOrNull()?.coerceIn(0L, 500L) ?: 0L,
                     durationHours = durationHours.toLongOrNull()?.coerceIn(0L, 500L) ?: 0L,
-                    priceText = priceText.trim(),
+                    priceText = resolvedPriceText,
+                    paid = paid,
+                    priceAmount = numericPrice,
+                    requiresCode = if (paid) requiresCode else false,
                     featured = featured,
                     imageKey = imageKey,
                     imageUrl = imageUrl.trim(),
@@ -469,6 +511,74 @@ fun CourseEditorSheet(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f)
             )
+        }
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("كورس مدفوع", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "تفعيل نظام الاشتراك المدفوع لهذا الكورس",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = paid,
+                        onCheckedChange = {
+                            paid = it
+                            if (it) {
+                                requiresCode = true
+                                if (priceText == "مجاني") priceText = ""
+                            } else {
+                                requiresCode = false
+                                priceAmount = "0"
+                                if (priceText.isBlank()) priceText = "مجاني"
+                            }
+                        }
+                    )
+                }
+                if (paid) {
+                    OutlinedTextField(
+                        value = priceAmount,
+                        onValueChange = {
+                            val digits = it.filter(Char::isDigit)
+                            priceAmount = digits
+                        },
+                        label = { Text("السعر الرقمي (مثال: 350)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("قفل الفيديوهات بكود تفعيل", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "يحتاج الطالب لإدخال كود صحيح لفتح دروس الكورس",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = requiresCode, onCheckedChange = { requiresCode = it })
+                    }
+                }
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -862,3 +972,100 @@ fun ExamEditorSheet(
         }
     }
 }
+
+@Composable
+fun AccessCodeEditorSheet(
+    courses: List<Course>,
+    onSave: (AccessCode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var codeText by remember { mutableStateOf(AcademyPresets.generateVoucherCode("MNR")) }
+    var selectedCourseId by remember { mutableStateOf("") }
+    var selectedCourseTitle by remember { mutableStateOf("جميع الكورسات المدفوعة (VIP)") }
+    var maxUsesText by remember { mutableStateOf("1") }
+    var note by remember { mutableStateOf("") }
+
+    val paidCourses = remember(courses) { courses.filter { it.paid } }
+    val normalizedCode = codeText.trim().uppercase().filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+
+    EditorSheetScaffold(
+        title = "إنشاء كود تفعيل جديد",
+        saveEnabled = normalizedCode.length >= 4,
+        onSave = {
+            onSave(
+                AccessCode(
+                    code = normalizedCode,
+                    courseId = selectedCourseId,
+                    courseTitle = selectedCourseTitle,
+                    maxUses = maxUsesText.toLongOrNull()?.coerceIn(1L, 1000L) ?: 1L,
+                    usedCount = 0L,
+                    active = true,
+                    note = note.trim()
+                )
+            )
+            onDismiss()
+        },
+        onDismiss = onDismiss
+    ) {
+        OutlinedTextField(
+            value = codeText,
+            onValueChange = { input ->
+                codeText = input.uppercase().filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(24)
+            },
+            label = { Text("كود التفعيل * (حروف إنجليزية وأرقام)") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            onClick = { codeText = AcademyPresets.generateVoucherCode("VIP") },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("توليد كود عشوائي تلقائي")
+        }
+        Text("نطاق التفعيل", style = MaterialTheme.typography.labelLarge)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                FilterChip(
+                    selected = selectedCourseId.isBlank(),
+                    onClick = {
+                        selectedCourseId = ""
+                        selectedCourseTitle = "جميع الكورسات المدفوعة (VIP)"
+                    },
+                    label = { Text("شامل كل الكورسات (VIP)") }
+                )
+            }
+            items(paidCourses.ifEmpty { courses }, key = { it.id }) { course ->
+                FilterChip(
+                    selected = selectedCourseId == course.id,
+                    onClick = {
+                        selectedCourseId = course.id
+                        selectedCourseTitle = course.title
+                    },
+                    label = { Text(course.title) }
+                )
+            }
+        }
+        OutlinedTextField(
+            value = maxUsesText,
+            onValueChange = { maxUsesText = it.filter(Char::isDigit) },
+            label = { Text("الحد الأقصى للاستخدام (1 - 1000)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text("ملاحظة داخلية (مثال: دفعة شهر يناير)") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+

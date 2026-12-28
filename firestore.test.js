@@ -307,3 +307,90 @@ test("Interactive Exams and Immutable ExamResults validation", async () => {
   await assertSucceeds(base.collection("exams").get());
   await assertSucceeds(base.collection("examResults").get());
 });
+
+test("AccessCodes and immutable CourseEnrollments validation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const base = aliceDb.collection("users").doc(ALICE_UID);
+  const ts = pastDate();
+
+  // Valid access code
+  await assertSucceeds(
+    base.collection("accessCodes").doc("code1").set({
+      userId: ALICE_UID,
+      code: "MNR-8K4P-29X2",
+      courseId: "course_calc",
+      courseTitle: "إتقان التفاضل والتكامل",
+      maxUses: 5,
+      usedCount: 0,
+      active: true,
+      note: "دفعة يناير",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Reject lowercase/invalid code format
+  await assertFails(
+    base.collection("accessCodes").doc("bad_code").set({
+      userId: ALICE_UID,
+      code: "bad code!",
+      maxUses: 5,
+      usedCount: 0,
+      active: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Valid increment of usedCount
+  await assertSucceeds(
+    base.collection("accessCodes").doc("code1").update({
+      usedCount: 1,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Reject usedCount exceeding maxUses
+  await assertFails(
+    base.collection("accessCodes").doc("code1").update({
+      usedCount: 10,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Reject immutable code rename
+  await assertFails(
+    base.collection("accessCodes").doc("code1").update({
+      code: "NEW-CODE-9999",
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Enrollment create succeeds
+  await assertSucceeds(
+    base.collection("enrollments").doc("course_calc").set({
+      userId: ALICE_UID,
+      courseId: "course_calc",
+      courseTitle: "إتقان التفاضل والتكامل",
+      codeUsed: "MNR-8K4P-29X2",
+      studentName: "يوسف أحمد",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Enrollment update is forbidden (immutable unlock)
+  await assertFails(
+    base.collection("enrollments").doc("course_calc").update({
+      studentName: "Changed",
+    })
+  );
+
+  // Cross-user isolation enforced
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("accessCodes").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("enrollments").get());
+
+  await assertSucceeds(base.collection("accessCodes").get());
+  await assertSucceeds(base.collection("enrollments").get());
+});

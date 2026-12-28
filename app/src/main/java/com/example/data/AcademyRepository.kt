@@ -62,7 +62,7 @@ class AcademyRepository(
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(Teacher::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.rating }
+                        .sortedWith(compareByDescending<Teacher> { it.availableNow }.thenByDescending { it.rating })
                 }
                 .logStreamErrors(userId, path)
         )
@@ -133,6 +133,32 @@ class AcademyRepository(
         )
     }
 
+    fun observeAccessCodes(userId: String): Flow<List<AccessCode>> = flow {
+        val path = "users/$userId/accessCodes"
+        emitAll(
+            userRoot(userId).collection("accessCodes")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AccessCode::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedWith(compareByDescending<AccessCode> { it.active }.thenByDescending { it.createdAt?.seconds ?: 0L })
+                }
+                .logStreamErrors(userId, path)
+        )
+    }
+
+    fun observeEnrollments(userId: String): Flow<List<CourseEnrollment>> = flow {
+        val path = "users/$userId/enrollments"
+        emitAll(
+            userRoot(userId).collection("enrollments")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CourseEnrollment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logStreamErrors(userId, path)
+        )
+    }
+
     // --- Academy Profile CRUD ---
     suspend fun saveAcademyProfile(
         profile: AcademyProfile,
@@ -155,12 +181,46 @@ class AcademyRepository(
                 "heroImageKey" to profile.heroImageKey.ifBlank { "hero" }.take(30),
                 "heroImageUrl" to profile.heroImageUrl.trim().take(500),
                 "heroImageData" to profile.heroImageData.take(120_000),
+                "announcementText" to profile.announcementText.trim().take(200),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (existsInCloud) {
                 ref.update(baseFields).await()
             } else {
                 ref.set(baseFields + mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp())).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (existsInCloud) OperationType.UPDATE else OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun quickRenameAcademy(
+        newName: String,
+        newTagline: String,
+        newAnnouncement: String,
+        existsInCloud: Boolean
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/settings/academy"
+        return try {
+            val uid = requireUserId()
+            val cleanName = newName.trim()
+            require(cleanName.isNotEmpty() && cleanName.length <= 80) { "يرجى إدخال اسم صالح للأكاديمية." }
+            val ref = userRoot(uid).collection("settings").document("academy")
+            docPath = ref.path
+            val fields = mapOf<String, Any>(
+                "name" to cleanName,
+                "tagline" to newTagline.trim().take(140),
+                "announcementText" to newAnnouncement.trim().take(200),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existsInCloud) {
+                ref.update(fields).await()
+            } else {
+                ref.set(fields + mapOf("userId" to uid, "heroImageKey" to "hero", "createdAt" to FieldValue.serverTimestamp())).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -194,6 +254,7 @@ class AcademyRepository(
                 "imageKey" to teacher.imageKey.ifBlank { "math" }.take(30),
                 "imageUrl" to teacher.imageUrl.trim().take(500),
                 "imageData" to teacher.imageData.take(120_000),
+                "availableNow" to teacher.availableNow,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (isUpdate) {
@@ -206,6 +267,22 @@ class AcademyRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, if (teacher.id.isNotBlank()) OperationType.UPDATE else OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleTeacherAvailability(teacherId: String, availableNow: Boolean): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/teachers/$teacherId"
+        return try {
+            val uid = requireUserId()
+            val ref = userRoot(uid).collection("teachers").document(teacherId)
+            docPath = ref.path
+            ref.update(mapOf("availableNow" to availableNow, "updatedAt" to FieldValue.serverTimestamp())).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }
@@ -235,7 +312,10 @@ class AcademyRepository(
                 "lessonsCount" to course.lessonsCount.coerceIn(0L, 500L),
                 "durationHours" to course.durationHours.coerceIn(0L, 500L),
                 "priceText" to course.priceText.trim().take(40),
+                "priceAmount" to course.priceAmount.coerceIn(0L, 100_000L),
                 "featured" to course.featured,
+                "paid" to course.paid,
+                "requiresCode" to course.requiresCode,
                 "imageKey" to course.imageKey.ifBlank { "science" }.take(30),
                 "imageUrl" to course.imageUrl.trim().take(500),
                 "imageData" to course.imageData.take(120_000),
@@ -385,7 +465,7 @@ class AcademyRepository(
 
     suspend fun deleteExam(examId: String): Result<Unit> = deleteDocument("exams", examId)
 
-    // --- Exam Results (Immutable Create & Delete) ---
+    // --- Exam Results ---
     suspend fun recordExamResult(result: ExamResult): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/examResults"
         return try {
@@ -415,7 +495,174 @@ class AcademyRepository(
         }
     }
 
-    suspend fun deleteExamResult(resultId: String): Result<Unit> = deleteDocument("examResults", resultId)
+    // --- Access Codes & Paid Course Redemption ---
+    suspend fun createAccessCode(accessCode: AccessCode): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/accessCodes"
+        return try {
+            val uid = requireUserId()
+            val normalizedCode = accessCode.code.trim().uppercase()
+            require(normalizedCode.matches(Regex("^[A-Z0-9_\\-]{4,32}$"))) {
+                "يجب أن يتكون الكود من 4 إلى 32 حرفاً إنجليزياً كبيراً أو رقماً أو شرطة."
+            }
+            val ref = userRoot(uid).collection("accessCodes").document()
+            docPath = ref.path
+            val payload = mapOf<String, Any>(
+                "userId" to uid,
+                "code" to normalizedCode,
+                "courseId" to accessCode.courseId.take(128),
+                "courseTitle" to accessCode.courseTitle.trim().take(100),
+                "maxUses" to accessCode.maxUses.coerceIn(1L, 1000L),
+                "usedCount" to 0L,
+                "active" to true,
+                "note" to accessCode.note.trim().take(140),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            ref.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun generateAccessCodeBatch(
+        count: Int,
+        courseId: String,
+        courseTitle: String,
+        maxUses: Long,
+        note: String
+    ): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val safeCount = count.coerceIn(1, 20)
+            val batch = db.batch()
+            val ts = FieldValue.serverTimestamp()
+            val col = userRoot(uid).collection("accessCodes")
+            repeat(safeCount) {
+                val ref = col.document()
+                batch.set(
+                    ref,
+                    mapOf(
+                        "userId" to uid,
+                        "code" to AcademyPresets.generateVoucherCode(),
+                        "courseId" to courseId.take(128),
+                        "courseTitle" to courseTitle.trim().take(100),
+                        "maxUses" to maxUses.coerceIn(1L, 1000L),
+                        "usedCount" to 0L,
+                        "active" to true,
+                        "note" to note.trim().take(140),
+                        "createdAt" to ts,
+                        "updatedAt" to ts
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/accessCodes")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleAccessCodeActive(codeId: String, active: Boolean): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/accessCodes/$codeId"
+        return try {
+            val uid = requireUserId()
+            val ref = userRoot(uid).collection("accessCodes").document(codeId)
+            docPath = ref.path
+            ref.update(mapOf("active" to active, "updatedAt" to FieldValue.serverTimestamp())).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAccessCode(codeId: String): Result<Unit> = deleteDocument("accessCodes", codeId)
+
+    /**
+     * Atomically verifies an access code, increments its usage count, and unlocks the target paid course.
+     */
+    suspend fun redeemAccessCode(
+        course: Course,
+        rawCode: String,
+        studentName: String
+    ): Result<String> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/enrollments/${course.id}"
+        return try {
+            val uid = requireUserId()
+            val normalizedCode = rawCode.trim().uppercase()
+            require(normalizedCode.matches(Regex("^[A-Z0-9_\\-]{4,32}$"))) {
+                "صيغة الكود غير صحيحة. تأكد من إدخال الكود بدقة."
+            }
+            val cleanStudent = studentName.trim().ifBlank { "طالب" }.take(80)
+
+            val querySnap = userRoot(uid).collection("accessCodes")
+                .whereEqualTo("code", normalizedCode)
+                .get()
+                .await()
+
+            val matchedDoc = querySnap.documents.firstOrNull()
+                ?: return Result.failure(IllegalArgumentException("الكود غير موجود. تحقق من الكود وحاول مرة أخرى."))
+
+            val codeRef = matchedDoc.reference
+            val enrollmentRef = userRoot(uid).collection("enrollments").document(course.id)
+            docPath = enrollmentRef.path
+
+            db.runTransaction { tx ->
+                val freshCode = tx.get(codeRef)
+                val isActive = freshCode.getBoolean("active") ?: false
+                val maxUses = freshCode.getLong("maxUses") ?: 1L
+                val usedCount = freshCode.getLong("usedCount") ?: 0L
+                val boundCourseId = freshCode.getString("courseId").orEmpty()
+
+                if (!isActive) {
+                    throw IllegalStateException("هذا الكود موقوف حالياً من لوحة التحكم.")
+                }
+                if (usedCount >= maxUses) {
+                    throw IllegalStateException("تم استهلاك الحد الأقصى لاستخدام هذا الكود.")
+                }
+                if (boundCourseId.isNotBlank() && boundCourseId != course.id) {
+                    val boundTitle = freshCode.getString("courseTitle").orEmpty().ifBlank { "كورس آخر" }
+                    throw IllegalStateException("هذا الكود مخصص لكورس «$boundTitle» فقط.")
+                }
+
+                tx.update(
+                    codeRef,
+                    mapOf(
+                        "usedCount" to usedCount + 1L,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                tx.set(
+                    enrollmentRef,
+                    mapOf(
+                        "userId" to uid,
+                        "courseId" to course.id,
+                        "courseTitle" to course.title.take(100),
+                        "codeUsed" to normalizedCode,
+                        "studentName" to cleanStudent,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
+
+            Result.success("تم فتح كورس «${course.title}» بنجاح! بالتوفيق.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
 
     private suspend fun deleteDocument(collection: String, docId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collection/$docId"
@@ -434,10 +681,6 @@ class AcademyRepository(
         }
     }
 
-    /**
-     * Seeds a complete, editable Arabic starter academy in a single Firestore batch write
-     * when the user taps "تفعيل نموذج جاهز".
-     */
     suspend fun seedStarterAcademy(): Result<Unit> {
         return try {
             val uid = requireUserId()
@@ -451,13 +694,14 @@ class AcademyRepository(
                     "userId" to uid,
                     "name" to "منار أكاديمي",
                     "tagline" to "نور المعرفة يصنع قادة المستقبل",
-                    "about" to "أكاديمية وسنتر تعليمي متكامل يجمع بين نخبة المدرسين، الشرح التفاعلي بالفيديو، والمتابعة المستمرة بالامتحانات الذكية.",
+                    "about" to "أكاديمية وسنتر تعليمي متكامل يجمع بين نخبة المدرسين، الكورسات المدفوعة والمجانية بنظام الأكواد، الشرح التفاعلي، والامتحانات الذكية.",
                     "phone" to "01012345678",
                     "address" to "المبنى الرئيسي — شارع الجامعة، قاعات ذكية مجهزة",
                     "studentsCount" to 1240L,
                     "heroImageKey" to "hero",
                     "heroImageUrl" to "",
                     "heroImageData" to "",
+                    "announcementText" to "فتح باب الحجز للترم الجديد • استخدم كود الخصم VIP-2026-PASS لتجربة فتح الكورسات المدفوعة!",
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
@@ -466,6 +710,7 @@ class AcademyRepository(
             val t1 = root.collection("teachers").document("teacher_math")
             val t2 = root.collection("teachers").document("teacher_science")
             val t3 = root.collection("teachers").document("teacher_tech")
+            val t4 = root.collection("teachers").document("teacher_english")
             batch.set(
                 t1,
                 mapOf(
@@ -479,6 +724,7 @@ class AcademyRepository(
                     "imageKey" to "math",
                     "imageUrl" to "",
                     "imageData" to "",
+                    "availableNow" to true,
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
@@ -496,6 +742,7 @@ class AcademyRepository(
                     "imageKey" to "science",
                     "imageUrl" to "",
                     "imageData" to "",
+                    "availableNow" to true,
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
@@ -513,6 +760,25 @@ class AcademyRepository(
                     "imageKey" to "tech",
                     "imageUrl" to "",
                     "imageData" to "",
+                    "availableNow" to true,
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+            batch.set(
+                t4,
+                mapOf(
+                    "userId" to uid,
+                    "name" to "أ. ندى الشريف",
+                    "specialty" to "اللغة الإنجليزية والترجمة",
+                    "bio" to "مدربة محادثة وإعداد لاختبارات اللغة الدولية بأسلوب تفاعلي شيّق.",
+                    "experienceYears" to 9L,
+                    "rating" to 5.0,
+                    "avatarColorHex" to "#1E5280",
+                    "imageKey" to "hall",
+                    "imageUrl" to "",
+                    "imageData" to "",
+                    "availableNow" to true,
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
@@ -534,7 +800,10 @@ class AcademyRepository(
                     "lessonsCount" to 28L,
                     "durationHours" to 22L,
                     "priceText" to "450 ج.م",
+                    "priceAmount" to 450L,
                     "featured" to true,
+                    "paid" to true,
+                    "requiresCode" to true,
                     "imageKey" to "math",
                     "imageUrl" to "",
                     "imageData" to "",
@@ -555,7 +824,10 @@ class AcademyRepository(
                     "lessonsCount" to 20L,
                     "durationHours" to 16L,
                     "priceText" to "390 ج.م",
+                    "priceAmount" to 390L,
                     "featured" to true,
+                    "paid" to true,
+                    "requiresCode" to true,
                     "imageKey" to "science",
                     "imageUrl" to "",
                     "imageData" to "",
@@ -576,10 +848,45 @@ class AcademyRepository(
                     "lessonsCount" to 18L,
                     "durationHours" to 14L,
                     "priceText" to "مجاني",
+                    "priceAmount" to 0L,
                     "featured" to true,
+                    "paid" to false,
+                    "requiresCode" to false,
                     "imageKey" to "tech",
                     "imageUrl" to "",
                     "imageData" to "",
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+
+            // Starter demo access codes
+            batch.set(
+                root.collection("accessCodes").document("code_vip_demo"),
+                mapOf(
+                    "userId" to uid,
+                    "code" to "VIP-2026-PASS",
+                    "courseId" to "",
+                    "courseTitle" to "جميع الكورسات المدفوعة",
+                    "maxUses" to 20L,
+                    "usedCount" to 0L,
+                    "active" to true,
+                    "note" to "كود شامل تجريبي لفتح أي كورس مدفوع",
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+            batch.set(
+                root.collection("accessCodes").document("code_calc_demo"),
+                mapOf(
+                    "userId" to uid,
+                    "code" to "CALC-900-KEY",
+                    "courseId" to c1.id,
+                    "courseTitle" to "إتقان التفاضل والتكامل",
+                    "maxUses" to 5L,
+                    "usedCount" to 0L,
+                    "active" to true,
+                    "note" to "دفعة التفاضل المميزة",
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )

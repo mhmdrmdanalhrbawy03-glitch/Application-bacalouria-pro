@@ -15,6 +15,7 @@
         "heroImageKey": { "type": "string", "description": "Preset bundled hero image key." },
         "heroImageUrl": { "type": "string", "description": "Optional HTTPS hero banner URL." },
         "heroImageData": { "type": "string", "description": "Optional compressed Base64 JPEG thumbnail data." },
+        "announcementText": { "type": "string", "description": "Optional live ticker announcement displayed on the home screen." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
       },
@@ -35,6 +36,7 @@
         "imageKey": { "type": "string", "description": "Preset bundled image key." },
         "imageUrl": { "type": "string", "description": "Optional HTTPS portrait URL." },
         "imageData": { "type": "string", "description": "Optional compressed Base64 JPEG avatar data." },
+        "availableNow": { "type": "boolean", "description": "Whether the teacher is currently available for live marquee header." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
       },
@@ -55,7 +57,10 @@
         "lessonsCount": { "type": "integer", "description": "Number of lessons in the course." },
         "durationHours": { "type": "integer", "description": "Estimated duration in hours." },
         "priceText": { "type": "string", "description": "Display price or free label." },
+        "priceAmount": { "type": "integer", "description": "Numeric course price." },
         "featured": { "type": "boolean", "description": "Whether the course is highlighted on the home screen." },
+        "paid": { "type": "boolean", "description": "Whether the course is a paid course." },
+        "requiresCode": { "type": "boolean", "description": "Whether unlocking requires a valid access code." },
         "imageKey": { "type": "string", "description": "Preset bundled thumbnail key." },
         "imageUrl": { "type": "string", "description": "Optional HTTPS cover image URL." },
         "imageData": { "type": "string", "description": "Optional compressed Base64 JPEG cover data." },
@@ -133,6 +138,39 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
       },
       "required": ["userId", "examId", "examTitle", "studentName", "score", "correctCount", "totalQuestions", "passed", "createdAt", "updatedAt"]
+    },
+    "AccessCode": {
+      "title": "Access Code",
+      "description": "Voucher code generated in the control panel to unlock paid courses.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "code": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "maxUses": { "type": "integer" },
+        "usedCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "code", "maxUses", "usedCount", "active", "createdAt", "updatedAt"]
+    },
+    "CourseEnrollment": {
+      "title": "Course Enrollment",
+      "description": "Immutable record of a paid course unlocked with a valid access code.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "codeUsed": { "type": "string" },
+        "studentName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "courseId", "courseTitle", "codeUsed", "studentName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -163,6 +201,14 @@
     "/users/{userId}/examResults/{resultId}": {
       "schema": { "$ref": "#/entities/ExamResult" },
       "description": "Per-user recorded exam attempts and scores."
+    },
+    "/users/{userId}/accessCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/AccessCode" },
+      "description": "Per-user voucher codes for paid courses."
+    },
+    "/users/{userId}/enrollments/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseEnrollment" },
+      "description": "Per-user unlocked paid course enrollments."
     }
   }
 }

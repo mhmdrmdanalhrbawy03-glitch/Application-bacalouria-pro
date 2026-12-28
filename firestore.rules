@@ -45,6 +45,10 @@ service cloud.firestore {
       return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
     }
 
+    function isOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
     // --- Entity Validators ---
     function isValidAcademyProfile(data, userId) {
       return data.userId is string && data.userId == userId &&
@@ -57,6 +61,7 @@ service cloud.firestore {
         isOptionalString(data, 'heroImageKey', 30) &&
         isOptionalString(data, 'heroImageUrl', 500) &&
         isOptionalString(data, 'heroImageData', 120000) &&
+        isOptionalString(data, 'announcementText', 200) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -72,6 +77,7 @@ service cloud.firestore {
         isOptionalString(data, 'imageKey', 30) &&
         isOptionalString(data, 'imageUrl', 500) &&
         isOptionalString(data, 'imageData', 120000) &&
+        isOptionalBool(data, 'availableNow') &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -87,7 +93,10 @@ service cloud.firestore {
         isOptionalInt(data, 'lessonsCount', 0, 500) &&
         isOptionalInt(data, 'durationHours', 0, 500) &&
         isOptionalString(data, 'priceText', 40) &&
-        (!('featured' in data) || data.featured is bool) &&
+        isOptionalInt(data, 'priceAmount', 0, 100000) &&
+        isOptionalBool(data, 'featured') &&
+        isOptionalBool(data, 'paid') &&
+        isOptionalBool(data, 'requiresCode') &&
         isOptionalString(data, 'imageKey', 30) &&
         isOptionalString(data, 'imageUrl', 500) &&
         isOptionalString(data, 'imageData', 120000) &&
@@ -157,6 +166,30 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidAccessCode(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.code is string && data.code.size() >= 4 && data.code.size() <= 32 &&
+        data.code.matches('^[A-Z0-9_\\-]+$') &&
+        isOptionalString(data, 'courseId', 128) &&
+        isOptionalString(data, 'courseTitle', 100) &&
+        data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 1000 &&
+        data.usedCount is int && data.usedCount >= 0 && data.usedCount <= data.maxUses &&
+        data.active is bool &&
+        isOptionalString(data, 'note', 140) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEnrollment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.courseId is string && data.courseId.size() >= 1 && data.courseId.size() <= 128 &&
+        data.courseTitle is string && data.courseTitle.size() >= 1 && data.courseTitle.size() <= 100 &&
+        data.codeUsed is string && data.codeUsed.size() >= 4 && data.codeUsed.size() <= 32 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // --- User-Scoped Academy Workspace Collections ---
     match /users/{userId} {
       match /settings/{settingId} {
@@ -167,7 +200,7 @@ service cloud.firestore {
           incoming().keys().hasOnly([
             'userId', 'name', 'tagline', 'about', 'phone', 'address',
             'studentsCount', 'heroImageKey', 'heroImageUrl', 'heroImageData',
-            'createdAt', 'updatedAt'
+            'announcementText', 'createdAt', 'updatedAt'
           ]) &&
           isValidAcademyProfile(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(settingId) &&
@@ -177,7 +210,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'tagline', 'about', 'phone', 'address',
             'studentsCount', 'heroImageKey', 'heroImageUrl', 'heroImageData',
-            'updatedAt'
+            'announcementText', 'updatedAt'
           ]);
         allow delete: if isOwner(userId) && isValidId(settingId);
       }
@@ -189,7 +222,7 @@ service cloud.firestore {
           incoming().keys().hasAll(['userId', 'name', 'specialty', 'createdAt', 'updatedAt']) &&
           incoming().keys().hasOnly([
             'userId', 'name', 'specialty', 'bio', 'experienceYears', 'rating',
-            'avatarColorHex', 'imageKey', 'imageUrl', 'imageData',
+            'avatarColorHex', 'imageKey', 'imageUrl', 'imageData', 'availableNow',
             'createdAt', 'updatedAt'
           ]) &&
           isValidTeacher(incoming(), userId);
@@ -199,7 +232,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'specialty', 'bio', 'experienceYears', 'rating',
-            'avatarColorHex', 'imageKey', 'imageUrl', 'imageData',
+            'avatarColorHex', 'imageKey', 'imageUrl', 'imageData', 'availableNow',
             'updatedAt'
           ]);
         allow delete: if isOwner(userId) && isValidId(teacherId);
@@ -213,7 +246,8 @@ service cloud.firestore {
           incoming().keys().hasOnly([
             'userId', 'title', 'description', 'subject', 'gradeLevel',
             'teacherId', 'teacherName', 'lessonsCount', 'durationHours',
-            'priceText', 'featured', 'imageKey', 'imageUrl', 'imageData',
+            'priceText', 'priceAmount', 'featured', 'paid', 'requiresCode',
+            'imageKey', 'imageUrl', 'imageData',
             'createdAt', 'updatedAt'
           ]) &&
           isValidCourse(incoming(), userId);
@@ -224,7 +258,8 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'description', 'subject', 'gradeLevel',
             'teacherId', 'teacherName', 'lessonsCount', 'durationHours',
-            'priceText', 'featured', 'imageKey', 'imageUrl', 'imageData',
+            'priceText', 'priceAmount', 'featured', 'paid', 'requiresCode',
+            'imageKey', 'imageUrl', 'imageData',
             'updatedAt'
           ]);
         allow delete: if isOwner(userId) && isValidId(courseId);
@@ -314,6 +349,44 @@ service cloud.firestore {
           isValidExamResult(incoming(), userId);
         allow update: if false; // Exam results are immutable records
         allow delete: if isOwner(userId) && isValidId(resultId);
+      }
+
+      match /accessCodes/{codeId} {
+        allow get: if isOwner(userId) && isValidId(codeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(codeId) &&
+          incoming().keys().hasAll([
+            'userId', 'code', 'maxUses', 'usedCount', 'active', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'code', 'courseId', 'courseTitle', 'maxUses', 'usedCount',
+            'active', 'note', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidAccessCode(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(codeId) &&
+          isValidAccessCode(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().code == existing().code &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'courseId', 'courseTitle', 'maxUses', 'usedCount', 'active', 'note', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(codeId);
+      }
+
+      match /enrollments/{courseId} {
+        allow get: if isOwner(userId) && isValidId(courseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(courseId) &&
+          incoming().keys().hasAll([
+            'userId', 'courseId', 'courseTitle', 'codeUsed', 'studentName', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'courseId', 'courseTitle', 'codeUsed', 'studentName', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidEnrollment(incoming(), userId);
+        allow update: if false; // Enrollments are immutable unlock records
+        allow delete: if isOwner(userId) && isValidId(courseId);
       }
     }
   }

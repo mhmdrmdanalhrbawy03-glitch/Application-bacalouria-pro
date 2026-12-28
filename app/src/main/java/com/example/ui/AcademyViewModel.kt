@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AcademyProfile
 import com.example.data.AcademyRepository
+import com.example.data.AccessCode
 import com.example.data.Course
+import com.example.data.CourseEnrollment
 import com.example.data.ExamResult
 import com.example.data.GalleryPhoto
 import com.example.data.InteractiveExam
@@ -67,6 +69,12 @@ class AcademyViewModel(
     val examResultsState: StateFlow<UiState<List<ExamResult>>> =
         repository.observeExamResults(currentUserId).toUiState()
 
+    val accessCodesState: StateFlow<UiState<List<AccessCode>>> =
+        repository.observeAccessCodes(currentUserId).toUiState()
+
+    val enrollmentsState: StateFlow<UiState<List<CourseEnrollment>>> =
+        repository.observeEnrollments(currentUserId).toUiState()
+
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
@@ -86,7 +94,7 @@ class AcademyViewModel(
         }
     }
 
-    fun seedStarterAcademy() = launchMutation("تم تفعيل النموذج التعليمي الجاهز بنجاح!") {
+    fun seedStarterAcademy() = launchMutation("تم تفعيل النموذج الاحترافي مع أكواد تجريبية جاهزة!") {
         repository.seedStarterAcademy()
     }
 
@@ -95,9 +103,19 @@ class AcademyViewModel(
             repository.saveAcademyProfile(profile, existsInCloud)
         }
 
+    fun quickRenameAcademy(newName: String, newTagline: String, newAnnouncement: String, existsInCloud: Boolean) =
+        launchMutation("تم تحديث اسم الأكاديمية والشريط الإخباري فوراً!") {
+            repository.quickRenameAcademy(newName, newTagline, newAnnouncement, existsInCloud)
+        }
+
     fun saveTeacher(teacher: Teacher) =
         launchMutation(if (teacher.id.isBlank()) "تمت إضافة المدرس." else "تم تحديث بيانات المدرس.") {
             repository.saveTeacher(teacher)
+        }
+
+    fun toggleTeacherAvailability(teacherId: String, availableNow: Boolean) =
+        launchMutation(if (availableNow) "أصبح المدرس ظاهراً في الهيدر المتحرك." else "تم إخفاء المدرس من حالة متاح الآن.") {
+            repository.toggleTeacherAvailability(teacherId, availableNow)
         }
 
     fun deleteTeacher(id: String) = launchMutation("تم حذف المدرس.") {
@@ -145,7 +163,48 @@ class AcademyViewModel(
             repository.recordExamResult(result)
         }
 
-    fun deleteExamResult(id: String) = launchMutation("تم حذف النتيجة من السجل.") {
-        repository.deleteExamResult(id)
+    fun createAccessCode(code: AccessCode) =
+        launchMutation("تم إنشاء كود التفعيل بنجاح.") {
+            repository.createAccessCode(code)
+        }
+
+    fun generateAccessCodeBatch(
+        count: Int,
+        courseId: String,
+        courseTitle: String,
+        maxUses: Long,
+        note: String
+    ) = launchMutation("تم توليد دفعة الأكواد وحفظها بنجاح!") {
+        repository.generateAccessCodeBatch(count, courseId, courseTitle, maxUses, note)
+    }
+
+    fun toggleAccessCodeActive(codeId: String, active: Boolean) =
+        launchMutation(if (active) "تم تفعيل الكود." else "تم إيقاف الكود مؤقتاً.") {
+            repository.toggleAccessCodeActive(codeId, active)
+        }
+
+    fun deleteAccessCode(id: String) = launchMutation("تم حذف الكود.") {
+        repository.deleteAccessCode(id)
+    }
+
+    fun redeemAccessCode(
+        course: Course,
+        rawCode: String,
+        studentName: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _busy.value = true
+            val result = repository.redeemAccessCode(course, rawCode, studentName)
+            _busy.value = false
+            result.onSuccess { msg ->
+                _messages.tryEmit(msg)
+                onResult(true, msg)
+            }.onFailure { err ->
+                val msg = friendlyFirestoreMessage(err)
+                _messages.tryEmit(msg)
+                onResult(false, msg)
+            }
+        }
     }
 }

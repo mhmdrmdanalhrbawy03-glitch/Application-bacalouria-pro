@@ -25,9 +25,11 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Settings
@@ -40,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,12 +54,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AcademyProfile
+import com.example.data.AccessCode
 import com.example.data.Course
+import com.example.data.CourseEnrollment
 import com.example.data.ExamResult
 import com.example.data.GalleryPhoto
 import com.example.data.InteractiveExam
@@ -67,6 +74,7 @@ import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.StatMetricCard
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Sapphire800
+import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.Teal600
 
 private sealed interface DeleteTarget {
@@ -76,6 +84,7 @@ private sealed interface DeleteTarget {
     data class VideoItem(val id: String, override val label: String) : DeleteTarget
     data class PhotoItem(val id: String, override val label: String) : DeleteTarget
     data class ExamItem(val id: String, override val label: String) : DeleteTarget
+    data class CodeItem(val id: String, override val label: String) : DeleteTarget
 }
 
 @Composable
@@ -87,9 +96,13 @@ fun ControlPanelScreen(
     gallery: List<GalleryPhoto>,
     exams: List<InteractiveExam>,
     results: List<ExamResult>,
+    accessCodes: List<AccessCode>,
+    enrollments: List<CourseEnrollment>,
     userEmail: String?,
     onEditProfile: () -> Unit,
+    onQuickRename: () -> Unit,
     onAddOrEditTeacher: (Teacher?) -> Unit,
+    onToggleTeacherAvailable: (String, Boolean) -> Unit,
     onDeleteTeacher: (String) -> Unit,
     onAddOrEditCourse: (Course?) -> Unit,
     onDeleteCourse: (String) -> Unit,
@@ -99,11 +112,17 @@ fun ControlPanelScreen(
     onDeletePhoto: (String) -> Unit,
     onAddOrEditExam: (InteractiveExam?) -> Unit,
     onDeleteExam: (String) -> Unit,
+    onAddAccessCode: () -> Unit,
+    onGenerateBatchCodes: () -> Unit,
+    onToggleCodeActive: (String, Boolean) -> Unit,
+    onDeleteAccessCode: (String) -> Unit,
+    onCopyMessage: (String) -> Unit,
     onSeedStarter: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    var section by remember { mutableIntStateOf(0) } // 0=Courses, 1=Teachers, 2=Videos, 3=Gallery, 4=Exams
+    var section by remember { mutableIntStateOf(0) } // 0=Codes, 1=Courses, 2=Teachers, 3=Videos, 4=Gallery, 5=Exams
     var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
+    val clipboard = LocalClipboardManager.current
 
     val avgScore = remember(results) {
         if (results.isEmpty()) "—" else "${results.map { it.score }.average().toInt()}%"
@@ -143,11 +162,7 @@ fun ControlPanelScreen(
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "لوحة التحكم والإدارة",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Amber500
-                            )
+                            Text("لوحة التحكم الاحترافية", style = MaterialTheme.typography.labelMedium, color = Amber500)
                             Text(
                                 text = profile?.name?.takeIf { it.isNotBlank() } ?: "منار أكاديمي",
                                 style = MaterialTheme.typography.titleLarge,
@@ -156,14 +171,11 @@ fun ControlPanelScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (!userEmail.isNullOrBlank()) {
-                                Text(
-                                    text = userEmail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.72f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Text(userEmail, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                        }
+                        IconButton(onClick = onQuickRename) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "تغيير الاسم", tint = Amber500)
                         }
                     }
                     Spacer(modifier = Modifier.height(14.dp))
@@ -173,22 +185,13 @@ fun ControlPanelScreen(
                     ) {
                         Button(
                             onClick = onEditProfile,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Teal600,
-                                contentColor = Color.White
-                            ),
+                            colors = ButtonDefaults.buttonColors(containerColor = Teal600, contentColor = Color.White),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("dashboard_edit_profile_button")
+                            modifier = Modifier.weight(1f).testTag("dashboard_edit_profile_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("تخصيص الاسم والهوية", maxLines = 1)
+                            Text("الهوية والإعلانات", maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = onSignOut,
@@ -197,28 +200,22 @@ fun ControlPanelScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("sign_out_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                contentDescription = "تسجيل الخروج",
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "تسجيل الخروج", modifier = Modifier.size(18.dp))
                         }
                     }
                 }
             }
         }
 
-        // Quick Analytics Row
+        // Analytics Row
         item {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 820.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                StatMetricCard("الطلاب", "${profile?.studentsCount ?: 0}", Icons.Rounded.Groups, Sapphire800, Modifier.weight(1f))
-                StatMetricCard("المحاولات", "${results.size}", Icons.Rounded.Quiz, Teal600, Modifier.weight(1f))
-                StatMetricCard("متوسط الدرجات", avgScore, Icons.Rounded.AutoAwesome, Amber500, Modifier.weight(1f))
+                StatMetricCard("الأكواد", "${accessCodes.size}", Icons.Rounded.Key, Amber500, Modifier.weight(1f))
+                StatMetricCard("اشتراكات مفعلة", "${enrollments.size}", Icons.Rounded.AutoStories, Teal600, Modifier.weight(1f))
+                StatMetricCard("متوسط الدرجات", avgScore, Icons.Rounded.AutoAwesome, Sapphire800, Modifier.weight(1f))
             }
         }
 
@@ -227,30 +224,27 @@ fun ControlPanelScreen(
                 OutlinedButton(
                     onClick = onSeedStarter,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 820.dp)
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("تعبئة الأكاديمية بنموذج تعليمي جاهز للتعديل")
+                    Text("تعبئة الأكاديمية بنموذج جاهز + أكواد تفعيل")
                 }
             }
         }
 
-        // Management Section Selector Chips
+        // Management Section Selector
         item {
             val sections = listOf(
-                Triple(0, "الكورسات (${courses.size})", Icons.Rounded.AutoStories),
-                Triple(1, "المدرسون (${teachers.size})", Icons.Rounded.Groups),
-                Triple(2, "الفيديوهات (${videos.size})", Icons.Rounded.VideoLibrary),
-                Triple(3, "الصور (${gallery.size})", Icons.Rounded.PhotoLibrary),
-                Triple(4, "الامتحانات (${exams.size})", Icons.Rounded.Quiz)
+                Triple(0, "الأكواد (${accessCodes.size})", Icons.Rounded.Key),
+                Triple(1, "الكورسات (${courses.size})", Icons.Rounded.AutoStories),
+                Triple(2, "المدرسون (${teachers.size})", Icons.Rounded.Groups),
+                Triple(3, "الفيديوهات (${videos.size})", Icons.Rounded.VideoLibrary),
+                Triple(4, "الصور (${gallery.size})", Icons.Rounded.PhotoLibrary),
+                Triple(5, "الامتحانات (${exams.size})", Icons.Rounded.Quiz)
             )
             LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 820.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(sections) { (idx, label, icon) ->
@@ -258,57 +252,178 @@ fun ControlPanelScreen(
                         selected = section == idx,
                         onClick = { section = idx },
                         label = { Text(label) },
-                        leadingIcon = {
-                            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
+                        leadingIcon = { Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                 }
             }
         }
 
-        // Add New Button for Selected Section
+        // Primary Add Action(s)
         item {
-            val (btnText, onAdd) = when (section) {
-                0 -> "إضافة كورس جديد" to { onAddOrEditCourse(null) }
-                1 -> "إضافة مدرس جديد" to { onAddOrEditTeacher(null) }
-                2 -> "إضافة فيديو تعليمي" to { onAddOrEditVideo(null) }
-                3 -> "إضافة صورة للمعرض" to { onAddOrEditPhoto(null) }
-                else -> "إنشاء امتحان تفاعلي" to { onAddOrEditExam(null) }
-            }
-            Button(
-                onClick = onAdd,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 820.dp)
-                    .height(50.dp)
-                    .testTag("dashboard_add_item_button")
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(btnText, style = MaterialTheme.typography.labelLarge)
+            if (section == 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onAddAccessCode,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Sapphire800),
+                        modifier = Modifier.weight(1f).height(50.dp).testTag("dashboard_add_code_button")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("إنشاء كود", maxLines = 1)
+                    }
+                    Button(
+                        onClick = onGenerateBatchCodes,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Teal600),
+                        modifier = Modifier.weight(1f).height(50.dp).testTag("dashboard_batch_codes_button")
+                    ) {
+                        Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("توليد 5 أكواد", maxLines = 1)
+                    }
+                }
+            } else {
+                val (btnText, onAdd) = when (section) {
+                    1 -> "إضافة كورس (مجاني أو مدفوع)" to { onAddOrEditCourse(null) }
+                    2 -> "إضافة مدرس جديد" to { onAddOrEditTeacher(null) }
+                    3 -> "إضافة فيديو تعليمي" to { onAddOrEditVideo(null) }
+                    4 -> "إضافة صورة للمعرض" to { onAddOrEditPhoto(null) }
+                    else -> "إنشاء امتحان تفاعلي" to { onAddOrEditExam(null) }
+                }
+                Button(
+                    onClick = onAdd,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp).height(50.dp).testTag("dashboard_add_item_button")
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(btnText, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
 
-        // Managed Items List
+        // Managed Lists
         when (section) {
-            0 -> items(courses, key = { it.id }) { item ->
+            0 -> items(accessCodes, key = { it.id }) { code ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp,
+                    border = BorderStroke(1.dp, if (code.active) Teal600.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (code.active) Amber500.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = code.code,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (code.active) Sapphire800 else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            IconButton(onClick = {
+                                clipboard.setText(AnnotatedString(code.code))
+                                onCopyMessage("تم نسخ الكود: ${code.code}")
+                            }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "نسخ الكود", tint = MaterialTheme.colorScheme.secondary)
+                            }
+                            Switch(
+                                checked = code.active,
+                                onCheckedChange = { onToggleCodeActive(code.id, it) }
+                            )
+                            IconButton(onClick = { deleteTarget = DeleteTarget.CodeItem(code.id, code.code) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الكود", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = code.courseTitle.ifBlank { "جميع الكورسات المدفوعة (VIP)" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "الاستخدام: ${code.usedCount} / ${code.maxUses}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (code.usedCount >= code.maxUses) MaterialTheme.colorScheme.error else SuccessGreen
+                            )
+                        }
+                        if (code.note.isNotBlank()) {
+                            Text(code.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            1 -> items(courses, key = { it.id }) { item ->
                 ManagedItemRow(
                     title = item.title,
-                    subtitle = "${item.subject} • ${item.teacherName.ifBlank { "بدون مدرس" }} • ${item.priceText.ifBlank { "—" }}",
+                    subtitle = "${if (item.paid) "مدفوع" else "مجاني"} • ${item.subject} • ${item.priceText.ifBlank { "—" }}",
                     onEdit = { onAddOrEditCourse(item) },
                     onDelete = { deleteTarget = DeleteTarget.CourseItem(item.id, item.title) }
                 )
             }
-            1 -> items(teachers, key = { it.id }) { item ->
-                ManagedItemRow(
-                    title = item.name,
-                    subtitle = "${item.specialty} • خبرة ${item.experienceYears} سنوات",
-                    onEdit = { onAddOrEditTeacher(item) },
-                    onDelete = { deleteTarget = DeleteTarget.TeacherItem(item.id, item.name) }
-                )
+
+            2 -> items(teachers, key = { it.id }) { item ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(if (item.availableNow) SuccessGreen else MaterialTheme.colorScheme.outline)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = "${item.specialty} • ${if (item.availableNow) "متاح الآن" else "غير متاح"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (item.availableNow) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                        Switch(
+                            checked = item.availableNow,
+                            onCheckedChange = { onToggleTeacherAvailable(item.id, it) }
+                        )
+                        IconButton(onClick = { onAddOrEditTeacher(item) }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "تعديل ${item.name}", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        IconButton(onClick = { deleteTarget = DeleteTarget.TeacherItem(item.id, item.name) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف ${item.name}", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
             }
-            2 -> items(videos, key = { it.id }) { item ->
+
+            3 -> items(videos, key = { it.id }) { item ->
                 ManagedItemRow(
                     title = item.title,
                     subtitle = "${item.courseTitle.ifBlank { "درس عام" }} • ${item.durationText.ifBlank { "فيديو" }}",
@@ -316,7 +431,8 @@ fun ControlPanelScreen(
                     onDelete = { deleteTarget = DeleteTarget.VideoItem(item.id, item.title) }
                 )
             }
-            3 -> items(gallery, key = { it.id }) { item ->
+
+            4 -> items(gallery, key = { it.id }) { item ->
                 ManagedItemRow(
                     title = item.title,
                     subtitle = "${item.category} • ${item.caption.ifBlank { "صورة بالمعرض" }}",
@@ -324,6 +440,7 @@ fun ControlPanelScreen(
                     onDelete = { deleteTarget = DeleteTarget.PhotoItem(item.id, item.title) }
                 )
             }
+
             else -> items(exams, key = { it.id }) { item ->
                 ManagedItemRow(
                     title = item.title,
@@ -346,6 +463,7 @@ fun ControlPanelScreen(
                     is DeleteTarget.VideoItem -> onDeleteVideo(target.id)
                     is DeleteTarget.PhotoItem -> onDeletePhoto(target.id)
                     is DeleteTarget.ExamItem -> onDeleteExam(target.id)
+                    is DeleteTarget.CodeItem -> onDeleteAccessCode(target.id)
                 }
                 deleteTarget = null
             },
@@ -366,50 +484,25 @@ private fun ManagedItemRow(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 820.dp)
+        modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
     ) {
         Row(
             modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondary)
+                modifier = Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = onEdit) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = "تعديل $title",
-                    tint = MaterialTheme.colorScheme.primary
-                )
+                Icon(Icons.Rounded.Edit, contentDescription = "تعديل $title", tint = MaterialTheme.colorScheme.primary)
             }
             IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "حذف $title",
-                    tint = MaterialTheme.colorScheme.error
-                )
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف $title", tint = MaterialTheme.colorScheme.error)
             }
         }
     }
