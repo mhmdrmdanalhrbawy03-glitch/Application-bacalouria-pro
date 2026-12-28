@@ -67,7 +67,9 @@ import com.example.auth.signOutUser
 import com.example.data.AcademyProfile
 import com.example.data.AcademyRepository
 import com.example.data.AccessCode
+import com.example.data.AppRoles
 import com.example.data.AppUpdateConfig
+import com.example.data.AppUser
 import com.example.data.Course
 import com.example.data.CourseEnrollment
 import com.example.data.ExamResult
@@ -96,8 +98,10 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MaterialEditorSheet
 import com.example.ui.screens.TeacherEditorSheet
 import com.example.ui.screens.TeachersAndGalleryScreen
+import com.example.ui.screens.UserAccountSheet
 import com.example.ui.screens.VideoEditorSheet
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
@@ -108,11 +112,14 @@ private data class NavDestination(
     val unselectedIcon: ImageVector
 )
 
-private val academyDestinations = listOf(
+private val studentDestinations = listOf(
     NavDestination(0, "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home),
     NavDestination(1, "الكورسات", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories),
     NavDestination(2, "المدرسون", Icons.Rounded.Groups, Icons.Outlined.Groups),
-    NavDestination(3, "الامتحانات", Icons.Rounded.Quiz, Icons.Outlined.Quiz),
+    NavDestination(3, "الامتحانات", Icons.Rounded.Quiz, Icons.Outlined.Quiz)
+)
+
+private val staffDestinations = studentDestinations + listOf(
     NavDestination(4, "الإدارة", Icons.Rounded.DashboardCustomize, Icons.Outlined.DashboardCustomize)
 )
 
@@ -141,11 +148,7 @@ fun AcademyApp() {
                     modifier = Modifier.size(56.dp)
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "إعدادات السحابة غير مكتملة",
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center
-                )
+                Text("إعدادات السحابة غير مكتملة", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "تعذّر تهيئة Firebase في هذه النسخة. تأكد من وجود ملف google-services.json الصحيح وإعادة بناء التطبيق.",
@@ -155,37 +158,36 @@ fun AcademyApp() {
                 )
             }
         }
-        return
-    }
-
-    var currentUser by remember(auth) { mutableStateOf(auth.currentUser) }
-
-    DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
-        }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
-    }
-
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = auth.currentUser })
     } else {
-        key(user.uid) {
-            AcademyMainContent(
-                currentUserId = user.uid,
-                userEmail = user.email
-            )
+        var currentUser by remember(auth) { mutableStateOf(auth.currentUser) }
+
+        DisposableEffect(auth) {
+            val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                currentUser = firebaseAuth.currentUser
+            }
+            auth.addAuthStateListener(listener)
+            onDispose { auth.removeAuthStateListener(listener) }
+        }
+
+        val user = currentUser
+        if (user == null) {
+            AuthScreen(onAuthSuccess = { currentUser = auth.currentUser })
+        } else {
+            key(user.uid) {
+                AcademyMainContent(firebaseUser = user)
+            }
         }
     }
 }
 
 @Composable
 private fun AcademyMainContent(
-    currentUserId: String,
-    userEmail: String?
+    firebaseUser: FirebaseUser
 ) {
+    val currentUserId = firebaseUser.uid
+    val userEmail = firebaseUser.email
+    val displayName = firebaseUser.displayName.orEmpty()
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { safeCreateCredentialManager(context) }
@@ -200,10 +202,14 @@ private fun AcademyMainContent(
                 }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
-                AcademyViewModel(AcademyRepository(db), currentUserId)
+                AcademyViewModel(AcademyRepository(db), currentUserId, userEmail, firebaseUser)
             }
         }
     )
+
+    val userRole by viewModel.currentUserRole.collectAsStateWithLifecycle()
+    val isStaff by viewModel.isStaff.collectAsStateWithLifecycle()
+    val isOwner = viewModel.isPlatformOwner
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val teachersState by viewModel.teachersState.collectAsStateWithLifecycle()
@@ -216,6 +222,7 @@ private fun AcademyMainContent(
     val enrollmentsState by viewModel.enrollmentsState.collectAsStateWithLifecycle()
     val materialsState by viewModel.materialsState.collectAsStateWithLifecycle()
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val allUsersState by viewModel.allUsersState.collectAsStateWithLifecycle()
     val isBusy by viewModel.busy.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
@@ -224,7 +231,6 @@ private fun AcademyMainContent(
         }
     }
 
-    // Surface Firestore stream errors without crashing
     val firstError = listOf(
         profileState,
         teachersState,
@@ -232,11 +238,7 @@ private fun AcademyMainContent(
         videosState,
         galleryState,
         examsState,
-        resultsState,
-        accessCodesState,
-        enrollmentsState,
-        materialsState,
-        appUpdateState
+        materialsState
     )
         .filterIsInstance<UiState.Error>()
         .firstOrNull()
@@ -256,16 +258,27 @@ private fun AcademyMainContent(
     val results: List<ExamResult> = (resultsState as? UiState.Success)?.data ?: emptyList()
     val accessCodes: List<AccessCode> = (accessCodesState as? UiState.Success)?.data ?: emptyList()
     val enrollments: List<CourseEnrollment> = (enrollmentsState as? UiState.Success)?.data ?: emptyList()
+    val users: List<AppUser> = (allUsersState as? UiState.Success)?.data ?: emptyList()
     val appUpdateConfig: AppUpdateConfig? = (appUpdateState as? UiState.Success)?.data
 
-    // Hard mandatory update gate — blocks entire app when required version exceeds BuildConfig.VERSION_CODE
-    val isMandatoryUpdateLocked = appUpdateConfig != null &&
-        appUpdateConfig.mandatory &&
-        BuildConfig.VERSION_CODE.toLong() < appUpdateConfig.minRequiredVersionCode
+    // Hard mandatory update gate (Owner bypasses only via preview; real lock hits older builds)
+    val mandatoryUpdate = appUpdateConfig?.takeIf {
+        !isOwner && it.mandatory && BuildConfig.VERSION_CODE.toLong() < it.minRequiredVersionCode
+    }
     var previewMandatoryUpdate by remember { mutableStateOf(false) }
 
-    if (isMandatoryUpdateLocked && appUpdateConfig != null) {
-        MandatoryUpdateScreen(config = appUpdateConfig, isPreview = false)
+    val destinations = if (isStaff) staffDestinations else studentDestinations
+    var currentTab by remember { mutableIntStateOf(0) }
+
+    // If a user is demoted from Admin to Student live, immediately exit the Control Panel
+    LaunchedEffect(isStaff) {
+        if (!isStaff && currentTab == 4) {
+            currentTab = 0
+        }
+    }
+
+    if (mandatoryUpdate != null) {
+        MandatoryUpdateScreen(config = mandatoryUpdate, isPreview = false)
     } else if (previewMandatoryUpdate) {
         MandatoryUpdateScreen(
             config = appUpdateConfig?.copy(
@@ -278,347 +291,362 @@ private fun AcademyMainContent(
                 minRequiredVersionCode = BuildConfig.VERSION_CODE.toLong() + 1L,
                 latestVersionName = "2.0.0",
                 title = "تحديث إجباري جديد",
-                releaseNotes = "مشغل فيديو مدمج داخل التطبيق + مكتبة ملفات وملازم PDF + تحسينات الأداء والأمان.",
+                releaseNotes = "مشغل فيديو مدمج داخل التطبيق + مكتبة ملفات وملازم PDF + نظام صلاحيات المالك والمشرفين.",
                 mandatory = true
             ),
             isPreview = true,
             onExitPreview = { previewMandatoryUpdate = false }
         )
     } else {
+        val isInitialLoading = profileState is UiState.Loading && coursesState is UiState.Loading
 
-    val isInitialLoading = profileState is UiState.Loading && coursesState is UiState.Loading
+        var activeExam by remember { mutableStateOf<InteractiveExam?>(null) }
+        var playingVideo by remember { mutableStateOf<VideoLesson?>(null) }
+        var viewingMaterial by remember { mutableStateOf<StudyMaterial?>(null) }
+        var showAccountSheet by remember { mutableStateOf(false) }
 
-    var currentTab by remember { mutableIntStateOf(0) }
-    var activeExam by remember { mutableStateOf<InteractiveExam?>(null) }
-    var playingVideo by remember { mutableStateOf<VideoLesson?>(null) }
-    var viewingMaterial by remember { mutableStateOf<StudyMaterial?>(null) }
+        // Staff Editor Sheets & Dialogs
+        var showProfileSheet by remember { mutableStateOf(false) }
+        var showQuickRenameDialog by remember { mutableStateOf(false) }
+        var redeemingCourse by remember { mutableStateOf<Course?>(null) }
+        var showAccessCodeSheet by remember { mutableStateOf(false) }
+        var showAppUpdateSheet by remember { mutableStateOf(false) }
+        var editingTeacher by remember { mutableStateOf<Teacher?>(null) }
+        var showTeacherSheet by remember { mutableStateOf(false) }
+        var editingCourse by remember { mutableStateOf<Course?>(null) }
+        var showCourseSheet by remember { mutableStateOf(false) }
+        var editingVideo by remember { mutableStateOf<VideoLesson?>(null) }
+        var showVideoSheet by remember { mutableStateOf(false) }
+        var editingMaterial by remember { mutableStateOf<StudyMaterial?>(null) }
+        var showMaterialSheet by remember { mutableStateOf(false) }
+        var editingPhoto by remember { mutableStateOf<GalleryPhoto?>(null) }
+        var showPhotoSheet by remember { mutableStateOf(false) }
+        var editingExam by remember { mutableStateOf<InteractiveExam?>(null) }
+        var showExamSheet by remember { mutableStateOf(false) }
 
-    // Dashboard Editor Sheets & Dialogs
-    var showProfileSheet by remember { mutableStateOf(false) }
-    var showQuickRenameDialog by remember { mutableStateOf(false) }
-    var redeemingCourse by remember { mutableStateOf<Course?>(null) }
-    var showAccessCodeSheet by remember { mutableStateOf(false) }
-    var showAppUpdateSheet by remember { mutableStateOf(false) }
-    var editingTeacher by remember { mutableStateOf<Teacher?>(null) }
-    var showTeacherSheet by remember { mutableStateOf(false) }
-    var editingCourse by remember { mutableStateOf<Course?>(null) }
-    var showCourseSheet by remember { mutableStateOf(false) }
-    var editingVideo by remember { mutableStateOf<VideoLesson?>(null) }
-    var showVideoSheet by remember { mutableStateOf(false) }
-    var editingMaterial by remember { mutableStateOf<StudyMaterial?>(null) }
-    var showMaterialSheet by remember { mutableStateOf(false) }
-    var editingPhoto by remember { mutableStateOf<GalleryPhoto?>(null) }
-    var showPhotoSheet by remember { mutableStateOf(false) }
-    var editingExam by remember { mutableStateOf<InteractiveExam?>(null) }
-    var showExamSheet by remember { mutableStateOf(false) }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 600.dp
 
-    val openVideoInApp: (VideoLesson) -> Unit = { video ->
-        playingVideo = video
-    }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
-
-        Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (!useRail) {
-                    NavigationBar(
-                        windowInsets = WindowInsets.navigationBars
-                    ) {
-                        academyDestinations.forEach { dest ->
-                            val selected = currentTab == dest.index
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    if (dest.index != 3) activeExam = null
-                                    currentTab = dest.index
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = { Text(dest.label, maxLines = 1) }
-                            )
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useRail) {
-                    NavigationRail(
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-                    ) {
-                        academyDestinations.forEach { dest ->
-                            val selected = currentTab == dest.index
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = {
-                                    if (dest.index != 3) activeExam = null
-                                    currentTab = dest.index
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = { Text(dest.label, maxLines = 1) }
-                            )
-                        }
-                    }
-                }
-
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    if (isInitialLoading) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+            Scaffold(
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    if (!useRail) {
+                        NavigationBar(
+                            windowInsets = WindowInsets.navigationBars,
+                            containerColor = MaterialTheme.colorScheme.surface
                         ) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            destinations.forEach { dest ->
+                                val selected = currentTab == dest.index
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        if (dest.index != 3) activeExam = null
+                                        currentTab = dest.index
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = { Text(dest.label, maxLines = 1) }
+                                )
+                            }
                         }
-                    } else {
-                        when (currentTab) {
-                            0 -> HomeScreen(
-                                profile = profile,
-                                teachers = teachers,
-                                courses = courses,
-                                videos = videos,
-                                gallery = gallery,
-                                exams = exams,
-                                enrollments = enrollments,
-                                isBusy = isBusy,
-                                onSeedStarter = { viewModel.seedStarterAcademy() },
-                                onQuickRename = { showQuickRenameDialog = true },
-                                onEditProfile = { showProfileSheet = true },
-                                onNavigateCourses = { currentTab = 1 },
-                                onNavigateTeachers = { currentTab = 2 },
-                                onNavigateDashboard = { currentTab = 4 },
-                                onOpenVideo = openVideoInApp,
-                                onStartExam = { exam ->
-                                    activeExam = exam
-                                    currentTab = 3
-                                },
-                                onRedeemCourse = { course -> redeemingCourse = course }
-                            )
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useRail) {
+                        NavigationRail(
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                        ) {
+                            destinations.forEach { dest ->
+                                val selected = currentTab == dest.index
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = {
+                                        if (dest.index != 3) activeExam = null
+                                        currentTab = dest.index
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = { Text(dest.label, maxLines = 1) }
+                                )
+                            }
+                        }
+                    }
 
-                            1 -> CoursesAndVideosScreen(
-                                courses = courses,
-                                videos = videos,
-                                materials = materials,
-                                enrollments = enrollments,
-                                onOpenVideo = openVideoInApp,
-                                onOpenMaterial = { mat -> viewingMaterial = mat },
-                                onRedeemCourse = { course -> redeemingCourse = course },
-                                onAddFromDashboard = { currentTab = 4 }
-                            )
+                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                        if (isInitialLoading) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary)
+                            }
+                        } else {
+                            when (currentTab) {
+                                0 -> HomeScreen(
+                                    profile = profile,
+                                    teachers = teachers,
+                                    courses = courses,
+                                    videos = videos,
+                                    gallery = gallery,
+                                    exams = exams,
+                                    enrollments = enrollments,
+                                    userRole = userRole,
+                                    userDisplayName = displayName,
+                                    userEmail = userEmail,
+                                    isBusy = isBusy,
+                                    onOpenAccount = { showAccountSheet = true },
+                                    onSeedStarter = { if (isStaff) viewModel.seedStarterAcademy() },
+                                    onQuickRename = { if (isStaff) showQuickRenameDialog = true },
+                                    onEditProfile = { if (isStaff) showProfileSheet = true },
+                                    onNavigateCourses = { currentTab = 1 },
+                                    onNavigateTeachers = { currentTab = 2 },
+                                    onNavigateExams = { currentTab = 3 },
+                                    onNavigateDashboard = { if (isStaff) currentTab = 4 },
+                                    onOpenVideo = { playingVideo = it },
+                                    onStartExam = { exam ->
+                                        activeExam = exam
+                                        currentTab = 3
+                                    },
+                                    onRedeemCourse = { redeemingCourse = it }
+                                )
 
-                            2 -> TeachersAndGalleryScreen(
-                                teachers = teachers,
-                                gallery = gallery,
-                                onAddFromDashboard = { currentTab = 4 }
-                            )
+                                1 -> CoursesAndVideosScreen(
+                                    courses = courses,
+                                    videos = videos,
+                                    materials = materials,
+                                    enrollments = enrollments,
+                                    onOpenVideo = { playingVideo = it },
+                                    onOpenMaterial = { viewingMaterial = it },
+                                    onRedeemCourse = { redeemingCourse = it },
+                                    onAddFromDashboard = if (isStaff) ({ currentTab = 4 }) else null
+                                )
 
-                            3 -> ExamsScreen(
-                                exams = exams,
-                                results = results,
-                                activeExam = activeExam,
-                                onSelectExam = { activeExam = it },
-                                onSubmitResult = { res -> viewModel.recordExamResult(res) },
-                                onAddFromDashboard = {
-                                    activeExam = null
-                                    currentTab = 4
-                                }
-                            )
+                                2 -> TeachersAndGalleryScreen(
+                                    teachers = teachers,
+                                    gallery = gallery,
+                                    onAddFromDashboard = if (isStaff) ({ currentTab = 4 }) else null
+                                )
 
-                            4 -> ControlPanelScreen(
-                                profile = profile,
-                                teachers = teachers,
-                                courses = courses,
-                                videos = videos,
-                                materials = materials,
-                                gallery = gallery,
-                                exams = exams,
-                                results = results,
-                                accessCodes = accessCodes,
-                                enrollments = enrollments,
-                                appUpdateConfig = appUpdateConfig,
-                                userEmail = userEmail,
-                                onEditProfile = { showProfileSheet = true },
-                                onQuickRename = { showQuickRenameDialog = true },
-                                onAddOrEditTeacher = {
-                                    editingTeacher = it
-                                    showTeacherSheet = true
-                                },
-                                onToggleTeacherAvailable = { id, available ->
-                                    viewModel.toggleTeacherAvailability(id, available)
-                                },
-                                onDeleteTeacher = { viewModel.deleteTeacher(it) },
-                                onAddOrEditCourse = {
-                                    editingCourse = it
-                                    showCourseSheet = true
-                                },
-                                onDeleteCourse = { viewModel.deleteCourse(it) },
-                                onAddOrEditVideo = {
-                                    editingVideo = it
-                                    showVideoSheet = true
-                                },
-                                onDeleteVideo = { viewModel.deleteVideo(it) },
-                                onAddOrEditMaterial = {
-                                    editingMaterial = it
-                                    showMaterialSheet = true
-                                },
-                                onDeleteMaterial = { viewModel.deleteStudyMaterial(it) },
-                                onAddOrEditPhoto = {
-                                    editingPhoto = it
-                                    showPhotoSheet = true
-                                },
-                                onDeletePhoto = { viewModel.deleteGalleryPhoto(it) },
-                                onAddOrEditExam = {
-                                    editingExam = it
-                                    showExamSheet = true
-                                },
-                                onDeleteExam = { viewModel.deleteExam(it) },
-                                onAddAccessCode = { showAccessCodeSheet = true },
-                                onGenerateBatchCodes = {
-                                    viewModel.generateAccessCodeBatch(
-                                        count = 5,
-                                        courseId = "",
-                                        courseTitle = "جميع الكورسات المدفوعة (VIP)",
-                                        maxUses = 1L,
-                                        note = "دفعة سريعة تلقائية"
+                                3 -> ExamsScreen(
+                                    exams = exams,
+                                    results = results,
+                                    activeExam = activeExam,
+                                    onSelectExam = { activeExam = it },
+                                    onSubmitResult = { viewModel.recordExamResult(it) },
+                                    onAddFromDashboard = if (isStaff) {
+                                        {
+                                            activeExam = null
+                                            currentTab = 4
+                                        }
+                                    } else null
+                                )
+
+                                4 -> if (isStaff) {
+                                    ControlPanelScreen(
+                                        isOwner = isOwner,
+                                        userRole = userRole,
+                                        users = users,
+                                        profile = profile,
+                                        teachers = teachers,
+                                        courses = courses,
+                                        videos = videos,
+                                        materials = materials,
+                                        gallery = gallery,
+                                        exams = exams,
+                                        results = results,
+                                        accessCodes = accessCodes,
+                                        enrollments = enrollments,
+                                        appUpdateConfig = appUpdateConfig,
+                                        userEmail = userEmail,
+                                        onToggleUserAdmin = { u, makeAdmin -> viewModel.setUserRole(u, makeAdmin) },
+                                        onToggleUserDisabled = { u, disabled -> viewModel.setUserDisabled(u, disabled) },
+                                        onEditProfile = { showProfileSheet = true },
+                                        onQuickRename = { showQuickRenameDialog = true },
+                                        onAddOrEditTeacher = {
+                                            editingTeacher = it
+                                            showTeacherSheet = true
+                                        },
+                                        onToggleTeacherAvailable = { id, av -> viewModel.toggleTeacherAvailability(id, av) },
+                                        onDeleteTeacher = { viewModel.deleteTeacher(it) },
+                                        onAddOrEditCourse = {
+                                            editingCourse = it
+                                            showCourseSheet = true
+                                        },
+                                        onDeleteCourse = { viewModel.deleteCourse(it) },
+                                        onAddOrEditVideo = {
+                                            editingVideo = it
+                                            showVideoSheet = true
+                                        },
+                                        onDeleteVideo = { viewModel.deleteVideo(it) },
+                                        onAddOrEditMaterial = {
+                                            editingMaterial = it
+                                            showMaterialSheet = true
+                                        },
+                                        onDeleteMaterial = { viewModel.deleteStudyMaterial(it) },
+                                        onAddOrEditPhoto = {
+                                            editingPhoto = it
+                                            showPhotoSheet = true
+                                        },
+                                        onDeletePhoto = { viewModel.deleteGalleryPhoto(it) },
+                                        onAddOrEditExam = {
+                                            editingExam = it
+                                            showExamSheet = true
+                                        },
+                                        onDeleteExam = { viewModel.deleteExam(it) },
+                                        onAddAccessCode = { showAccessCodeSheet = true },
+                                        onGenerateBatchCodes = {
+                                            viewModel.generateAccessCodeBatch(
+                                                count = 5,
+                                                courseId = "",
+                                                courseTitle = "جميع الكورسات المدفوعة (VIP)",
+                                                maxUses = 1L,
+                                                note = "دفعة سريعة تلقائية"
+                                            )
+                                        },
+                                        onToggleCodeActive = { id, active -> viewModel.toggleAccessCodeActive(id, active) },
+                                        onDeleteAccessCode = { viewModel.deleteAccessCode(it) },
+                                        onEditAppUpdate = { if (isOwner) showAppUpdateSheet = true },
+                                        onPreviewMandatoryUpdate = { if (isOwner) previewMandatoryUpdate = true },
+                                        onCopyMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                        onSeedStarter = { viewModel.seedStarterAcademy() },
+                                        onSignOut = { signOutUser(context, credentialManager, scope) }
                                     )
-                                },
-                                onToggleCodeActive = { id, active ->
-                                    viewModel.toggleAccessCodeActive(id, active)
-                                },
-                                onDeleteAccessCode = { viewModel.deleteAccessCode(it) },
-                                onEditAppUpdate = { showAppUpdateSheet = true },
-                                onPreviewMandatoryUpdate = { previewMandatoryUpdate = true },
-                                onCopyMessage = { msg ->
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                },
-                                onSeedStarter = { viewModel.seedStarterAcademy() },
-                                onSignOut = {
-                                    signOutUser(context, credentialManager, scope)
                                 }
-                            )
+                            }
                         }
                     }
                 }
             }
         }
-    }
 
-    if (showProfileSheet) {
-        AcademyProfileSheet(
-            existing = profile,
-            onSave = { updated, exists -> viewModel.saveAcademyProfile(updated, exists) },
-            onDismiss = { showProfileSheet = false }
-        )
-    }
-    if (showTeacherSheet) {
-        TeacherEditorSheet(
-            existing = editingTeacher,
-            onSave = { viewModel.saveTeacher(it) },
-            onDismiss = { showTeacherSheet = false }
-        )
-    }
-    if (showCourseSheet) {
-        CourseEditorSheet(
-            existing = editingCourse,
-            teachers = teachers,
-            onSave = { viewModel.saveCourse(it) },
-            onDismiss = { showCourseSheet = false }
-        )
-    }
-    if (showVideoSheet) {
-        VideoEditorSheet(
-            existing = editingVideo,
-            courses = courses,
-            onSave = { viewModel.saveVideo(it) },
-            onDismiss = { showVideoSheet = false }
-        )
-    }
-    if (showPhotoSheet) {
-        GalleryEditorSheet(
-            existing = editingPhoto,
-            onSave = { viewModel.saveGalleryPhoto(it) },
-            onDismiss = { showPhotoSheet = false }
-        )
-    }
-    if (showExamSheet) {
-        ExamEditorSheet(
-            existing = editingExam,
-            onSave = { viewModel.saveExam(it) },
-            onDismiss = { showExamSheet = false }
-        )
-    }
-    if (showQuickRenameDialog) {
-        QuickRenameAcademyDialog(
-            currentName = profile?.name ?: "منار أكاديمي",
-            currentTagline = profile?.tagline ?: "نصنع التميز التعليمي بأحدث الأساليب",
-            currentAnnouncement = profile?.announcementText.orEmpty(),
-            onSave = { newName, newTagline, newAnnouncement ->
-                viewModel.quickRenameAcademy(newName, newTagline, newAnnouncement, profile != null)
-            },
-            onDismiss = { showQuickRenameDialog = false }
-        )
-    }
-    redeemingCourse?.let { course ->
-        RedeemCodeDialog(
-            course = course,
-            isBusy = isBusy,
-            onRedeem = { code, studentName, onDone ->
-                viewModel.redeemAccessCode(course, code, studentName, onDone)
-            },
-            onDismiss = { redeemingCourse = null }
-        )
-    }
-    if (showAccessCodeSheet) {
-        AccessCodeEditorSheet(
-            courses = courses,
-            onSave = { viewModel.createAccessCode(it) },
-            onDismiss = { showAccessCodeSheet = false }
-        )
-    }
-    if (showMaterialSheet) {
-        MaterialEditorSheet(
-            existing = editingMaterial,
-            courses = courses,
-            onSave = { viewModel.saveStudyMaterial(it) },
-            onDismiss = { showMaterialSheet = false }
-        )
-    }
-    if (showAppUpdateSheet) {
-        AppUpdateEditorSheet(
-            existing = appUpdateConfig,
-            onSave = { cfg, exists -> viewModel.saveAppUpdateConfig(cfg, exists) },
-            onDismiss = { showAppUpdateSheet = false }
-        )
-    }
-    playingVideo?.let { video ->
-        InAppVideoPlayerDialog(
-            video = video,
-            playlist = videos,
-            onSelectVideo = { playingVideo = it },
-            onDismiss = { playingVideo = null }
-        )
-    }
-    viewingMaterial?.let { mat ->
-        InAppFileViewerDialog(
-            material = mat,
-            onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
-            onDismiss = { viewingMaterial = null }
-        )
-    }
+        if (showAccountSheet) {
+            UserAccountSheet(
+                displayName = displayName,
+                email = userEmail.orEmpty(),
+                role = userRole,
+                enrolledCount = enrollments.size,
+                examsCount = results.size,
+                onOpenControlPanel = if (isStaff) ({ currentTab = 4 }) else null,
+                onSignOut = { signOutUser(context, credentialManager, scope) },
+                onDismiss = { showAccountSheet = false }
+            )
+        }
+
+        // Staff-only Editor Sheets
+        if (isStaff && showProfileSheet) {
+            AcademyProfileSheet(
+                existing = profile,
+                onSave = { updated, exists -> viewModel.saveAcademyProfile(updated, exists) },
+                onDismiss = { showProfileSheet = false }
+            )
+        }
+        if (isStaff && showTeacherSheet) {
+            TeacherEditorSheet(
+                existing = editingTeacher,
+                onSave = { viewModel.saveTeacher(it) },
+                onDismiss = { showTeacherSheet = false }
+            )
+        }
+        if (isStaff && showCourseSheet) {
+            CourseEditorSheet(
+                existing = editingCourse,
+                teachers = teachers,
+                onSave = { viewModel.saveCourse(it) },
+                onDismiss = { showCourseSheet = false }
+            )
+        }
+        if (isStaff && showVideoSheet) {
+            VideoEditorSheet(
+                existing = editingVideo,
+                courses = courses,
+                onSave = { viewModel.saveVideo(it) },
+                onDismiss = { showVideoSheet = false }
+            )
+        }
+        if (isStaff && showPhotoSheet) {
+            GalleryEditorSheet(
+                existing = editingPhoto,
+                onSave = { viewModel.saveGalleryPhoto(it) },
+                onDismiss = { showPhotoSheet = false }
+            )
+        }
+        if (isStaff && showExamSheet) {
+            ExamEditorSheet(
+                existing = editingExam,
+                onSave = { viewModel.saveExam(it) },
+                onDismiss = { showExamSheet = false }
+            )
+        }
+        if (isStaff && showQuickRenameDialog) {
+            QuickRenameAcademyDialog(
+                currentName = profile?.name ?: "منار أكاديمي",
+                currentTagline = profile?.tagline ?: "نصنع التميز التعليمي بأحدث الأساليب",
+                currentAnnouncement = profile?.announcementText.orEmpty(),
+                onSave = { newName, newTagline, newAnnouncement ->
+                    viewModel.quickRenameAcademy(newName, newTagline, newAnnouncement, profile != null)
+                },
+                onDismiss = { showQuickRenameDialog = false }
+            )
+        }
+        if (isStaff && showAccessCodeSheet) {
+            AccessCodeEditorSheet(
+                courses = courses,
+                onSave = { viewModel.createAccessCode(it) },
+                onDismiss = { showAccessCodeSheet = false }
+            )
+        }
+        if (isStaff && showMaterialSheet) {
+            MaterialEditorSheet(
+                existing = editingMaterial,
+                courses = courses,
+                onSave = { viewModel.saveStudyMaterial(it) },
+                onDismiss = { showMaterialSheet = false }
+            )
+        }
+        if (isOwner && showAppUpdateSheet) {
+            AppUpdateEditorSheet(
+                existing = appUpdateConfig,
+                onSave = { cfg, exists -> viewModel.saveAppUpdateConfig(cfg, exists) },
+                onDismiss = { showAppUpdateSheet = false }
+            )
+        }
+
+        // Student & Staff Shared Dialogs
+        redeemingCourse?.let { course ->
+            RedeemCodeDialog(
+                course = course,
+                isBusy = isBusy,
+                onRedeem = { code, studentName, onDone ->
+                    viewModel.redeemAccessCode(course, code, studentName, onDone)
+                },
+                onDismiss = { redeemingCourse = null }
+            )
+        }
+        playingVideo?.let { video ->
+            InAppVideoPlayerDialog(
+                video = video,
+                playlist = videos,
+                onSelectVideo = { playingVideo = it },
+                onDismiss = { playingVideo = null }
+            )
+        }
+        viewingMaterial?.let { mat ->
+            InAppFileViewerDialog(
+                material = mat,
+                onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                onDismiss = { viewingMaterial = null }
+            )
+        }
     }
 }

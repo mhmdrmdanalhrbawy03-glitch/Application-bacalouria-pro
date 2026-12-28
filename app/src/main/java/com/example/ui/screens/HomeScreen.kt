@@ -19,13 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Key
@@ -42,7 +41,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,12 +53,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AcademyProfile
+import com.example.data.AppRoles
 import com.example.data.Course
 import com.example.data.CourseEnrollment
 import com.example.data.GalleryPhoto
@@ -70,10 +71,10 @@ import com.example.data.VideoLesson
 import com.example.ui.components.AcademyMediaImage
 import com.example.ui.components.AnimatedAvailableTeachersHeader
 import com.example.ui.components.AnnouncementTicker
-import com.example.ui.components.StatMetricCard
 import com.example.ui.components.TeacherQuickSheet
 import com.example.ui.components.TopSectionHeader
 import com.example.ui.theme.Amber500
+import com.example.ui.theme.Amber600
 import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.SuccessGreen
@@ -88,96 +89,127 @@ fun HomeScreen(
     gallery: List<GalleryPhoto>,
     exams: List<InteractiveExam>,
     enrollments: List<CourseEnrollment>,
+    userRole: String,
+    userDisplayName: String,
+    userEmail: String?,
     isBusy: Boolean,
+    onOpenAccount: () -> Unit,
     onSeedStarter: () -> Unit,
     onQuickRename: () -> Unit,
     onEditProfile: () -> Unit,
     onNavigateCourses: () -> Unit,
     onNavigateTeachers: () -> Unit,
+    onNavigateExams: () -> Unit,
     onNavigateDashboard: () -> Unit,
     onOpenVideo: (VideoLesson) -> Unit,
     onStartExam: (InteractiveExam) -> Unit,
     onRedeemCourse: (Course) -> Unit
 ) {
+    val isStaff = userRole == AppRoles.ROLE_OWNER || userRole == AppRoles.ROLE_ADMIN
     val academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "منار أكاديمي"
     val academyTagline = profile?.tagline?.takeIf { it.isNotBlank() }
-        ?: "خصص اسم أكاديميتك وأضف المدرسين والكورسات المدفوعة والأكواد والامتحانات"
+        ?: "منصة تعليمية متكاملة تجمع الكورسات والمحاضرات والامتحانات التفاعلية"
     val isCompletelyEmpty = profile == null && teachers.isEmpty() && courses.isEmpty() && exams.isEmpty()
     val unlockedCourseIds = remember(enrollments) { enrollments.map { it.courseId }.toSet() }
     var inspectedTeacher by remember { mutableStateOf<Teacher?>(null) }
 
+    val roleColor = when (userRole) {
+        AppRoles.ROLE_OWNER -> Amber600
+        AppRoles.ROLE_ADMIN -> Teal600
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val userInitial = userDisplayName.trim().firstOrNull()?.uppercase()
+        ?: userEmail?.trim()?.firstOrNull()?.uppercase()
+        ?: "م"
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 0. Quick Editable Academy Brand Header Bar
+        // 0. Sleek Role-Aware Top Bar
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 820.dp)
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .widthIn(max = 860.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    onClick = onQuickRename,
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .testTag("home_top_rename_chip")
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.linearGradient(listOf(Sapphire800, Sapphire900))
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(Sapphire800),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.School,
-                                contentDescription = null,
-                                tint = Amber500,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.School,
+                        contentDescription = null,
+                        tint = Amber500,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = academyName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = if (isStaff) {
+                                Modifier.clickable { onQuickRename() }
+                            } else Modifier
                         )
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = "تغيير اسم الأكاديمية",
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(16.dp)
+                        if (isStaff) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "تعديل اسم الأكاديمية",
+                                tint = Teal600,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { onQuickRename() }
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(roleColor)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = AppRoles.roleLabelAr(userRole),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = roleColor,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
-                    onClick = onNavigateDashboard,
-                    shape = RoundedCornerShape(14.dp),
-                    color = Sapphire800,
-                    modifier = Modifier.size(48.dp)
+                    onClick = onOpenAccount,
+                    shape = CircleShape,
+                    color = roleColor.copy(alpha = 0.14f),
+                    border = BorderStroke(1.5.dp, roleColor.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("home_account_avatar_button")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.DashboardCustomize,
-                            contentDescription = "لوحة التحكم",
-                            tint = Color.White,
-                            modifier = Modifier.size(21.dp)
+                        Text(
+                            text = userInitial,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = roleColor
                         )
                     }
                 }
@@ -191,257 +223,254 @@ fun HomeScreen(
                 AnnouncementTicker(
                     text = announcement,
                     modifier = Modifier
-                        .widthIn(max = 820.dp)
+                        .widthIn(max = 860.dp)
                         .padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
         }
 
-        // 2. Hero Branding Banner
+        // 2. Editorial Hero Banner
         item {
-            Box(
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                shadowElevation = 6.dp,
+                color = Sapphire900,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 820.dp)
+                    .widthIn(max = 860.dp)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(26.dp))
+                    .aspectRatio(16f / 9.2f)
             ) {
-                AcademyMediaImage(
-                    imageKey = profile?.heroImageKey ?: "hero",
-                    imageUrl = profile?.heroImageUrl.orEmpty(),
-                    imageData = profile?.heroImageData.orEmpty(),
-                    contentDescription = academyName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Sapphire900.copy(alpha = 0.22f),
-                                    Sapphire900.copy(alpha = 0.65f),
-                                    Sapphire900.copy(alpha = 0.94f)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AcademyMediaImage(
+                        imageKey = profile?.heroImageKey ?: "hero",
+                        imageUrl = profile?.heroImageUrl.orEmpty(),
+                        imageData = profile?.heroImageData.orEmpty(),
+                        contentDescription = academyName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Sapphire900.copy(alpha = 0.20f),
+                                        Sapphire900.copy(alpha = 0.62f),
+                                        Sapphire900.copy(alpha = 0.96f)
+                                    )
                                 )
                             )
-                        )
-                )
+                    )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Teal600.copy(alpha = 0.9f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "منصة تعليمية متكاملة",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-
-                    Surface(
-                        onClick = onEditProfile,
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.22f),
-                        modifier = Modifier.testTag("home_edit_academy_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Teal600.copy(alpha = 0.92f)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "تعديل الهوية",
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "الهوية",
+                                text = "الأكاديمية الذكية",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                             )
                         }
+                        if (isStaff) {
+                            Surface(
+                                onClick = onEditProfile,
+                                shape = RoundedCornerShape(50),
+                                color = Color.White.copy(alpha = 0.20f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                                modifier = Modifier.testTag("home_edit_academy_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "تعديل الهوية", tint = Color.White, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("تعديل", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
-                }
 
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(18.dp)
-                ) {
-                    Text(
-                        text = academyName,
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = academyTagline,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.88f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(18.dp)
+                    ) {
+                        Text(
+                            text = academyName,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = academyTagline,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            HeroStatPill("${courses.size} كورس")
+                            HeroStatPill("${teachers.size} مدرس")
+                            HeroStatPill("${exams.size} امتحان")
+                        }
+                    }
                 }
             }
         }
 
-        // 3. ANIMATED LIVE AVAILABLE TEACHERS HEADER
-        if (teachers.isNotEmpty()) {
+        // 3. Quick 4-Tile Category Bar
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 860.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                QuickActionTile("الكورسات", Icons.Rounded.AutoStories, Teal600, onNavigateCourses, Modifier.weight(1f))
+                QuickActionTile("الفيديو", Icons.Rounded.VideoLibrary, Sapphire800, onNavigateCourses, Modifier.weight(1f))
+                QuickActionTile("المدرسون", Icons.Rounded.Groups, Amber600, onNavigateTeachers, Modifier.weight(1f))
+                QuickActionTile("الامتحانات", Icons.Rounded.Quiz, SuccessGreen, onNavigateExams, Modifier.weight(1f))
+            }
+        }
+
+        // 4. Empty State (Role-Gated)
+        if (isCompletelyEmpty) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 860.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Amber500.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Amber600, modifier = Modifier.size(28.dp))
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = if (isStaff) "ابدأ بتجهيز منصتك في ثانية" else "المحتوى التعليمي قيد الإعداد",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (isStaff) {
+                                "اضغط لتعبئة الأكاديمية بالمدرسين والكورسات والأكواد والملفات التجريبية أو أضف محتواك مباشرة من لوحة الإدارة."
+                            } else {
+                                "يقوم مالك الأكاديمية حالياً بإضافة الكورسات والمدرسين والامتحانات. تفقد المنصة بعد قليل!"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        if (isStaff) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onSeedStarter,
+                                enabled = !isBusy,
+                                colors = ButtonDefaults.buttonColors(containerColor = Teal600),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("seed_starter_academy_button")
+                            ) {
+                                if (isBusy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                Text("تعبئة الأكاديمية بنموذج جاهز", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Animated Available Teachers Strip
+        if (teachers.any { it.availableNow }) {
             item {
                 Spacer(modifier = Modifier.height(6.dp))
                 AnimatedAvailableTeachersHeader(
                     teachers = teachers,
                     onTeacherClick = { inspectedTeacher = it },
                     modifier = Modifier
-                        .widthIn(max = 820.dp)
+                        .widthIn(max = 860.dp)
                         .padding(horizontal = 16.dp)
                 )
             }
         }
 
-        // 4. First-Launch Onboarding Card
-        if (isCompletelyEmpty) {
-            item {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 820.dp)
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "ابدأ تجهيز أكاديميتك الاحترافية",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "فعّل النموذج الجاهز لتجربة الهيدر المتحرك للمدرسين، الكورسات المدفوعة بنظام الأكواد (VIP-2026-PASS)، الفيديوهات، والامتحانات التفاعلية فوراً.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = onSeedStarter,
-                                enabled = !isBusy,
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Teal600),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("seed_starter_academy_button")
-                            ) {
-                                if (isBusy) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                                } else {
-                                    Text("تفعيل نموذج جاهز")
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = onQuickRename,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("ابدأ من الصفر")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 5. Live KPI Strip
-        item {
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 820.dp)
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StatMetricCard("الكورسات", courses.size.toString(), Icons.Rounded.AutoStories, Sapphire800, Modifier.weight(1f))
-                StatMetricCard("المدرسون", teachers.size.toString(), Icons.Rounded.Groups, Teal600, Modifier.weight(1f))
-                StatMetricCard("الفيديوهات", videos.size.toString(), Icons.Rounded.VideoLibrary, Amber500, Modifier.weight(1f))
-                StatMetricCard("الامتحانات", exams.size.toString(), Icons.Rounded.Quiz, Color(0xFF0284C7), Modifier.weight(1f))
-            }
-        }
-
-        // 6. Featured Courses Carousel with Paid / Unlocked Badges
+        // 6. Featured Courses Carousel
         if (courses.isNotEmpty()) {
             item {
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(18.dp))
                 TopSectionHeader(
-                    title = "الكورسات المميزة والمدفوعة",
-                    subtitle = "افتح الكورسات المدفوعة بأكواد التفعيل",
+                    title = "الكورسات المميزة",
                     actionLabel = "عرض الكل",
                     onActionClick = onNavigateCourses,
                     modifier = Modifier
-                        .widthIn(max = 820.dp)
+                        .widthIn(max = 860.dp)
                         .padding(horizontal = 16.dp)
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 820.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .widthIn(max = 860.dp)
                 ) {
-                    items(courses.take(6), key = { it.id }) { course ->
-                        val isLocked = course.paid && course.requiresCode && course.id !in unlockedCourseIds
-                        val isUnlocked = course.paid && course.id in unlockedCourseIds
+                    itemsIndexed(courses.take(8), key = { idx, c -> c.id.ifBlank { "course_$idx" } }) { _, course ->
+                        val isUnlocked = !course.paid || course.id in unlockedCourseIds
                         Surface(
                             onClick = {
-                                if (isLocked) onRedeemCourse(course) else onNavigateCourses()
+                                if (course.paid && !isUnlocked) onRedeemCourse(course) else onNavigateCourses()
                             },
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(22.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 2.dp,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isUnlocked) SuccessGreen.copy(alpha = 0.5f)
-                                else if (isLocked) Amber500.copy(alpha = 0.45f)
-                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
                             modifier = Modifier.width(248.dp)
                         ) {
                             Column {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(128.dp)
+                                        .height(132.dp)
                                 ) {
                                     AcademyMediaImage(
                                         imageKey = course.imageKey,
@@ -450,78 +479,88 @@ fun HomeScreen(
                                         contentDescription = course.title,
                                         modifier = Modifier.fillMaxSize()
                                     )
-                                    Row(
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = when {
+                                            !course.paid -> SuccessGreen
+                                            isUnlocked -> Teal600
+                                            else -> Sapphire900.copy(alpha = 0.9f)
+                                        },
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                            .align(Alignment.TopStart)
+                                            .padding(10.dp)
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = Sapphire900.copy(alpha = 0.85f)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            Icon(
+                                                imageVector = when {
+                                                    !course.paid || isUnlocked -> Icons.Rounded.LockOpen
+                                                    else -> Icons.Rounded.Lock
+                                                },
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = course.subject,
+                                                text = when {
+                                                    !course.paid -> "مجاني"
+                                                    isUnlocked -> "مفتوح"
+                                                    else -> course.priceText.ifBlank { "بكود" }
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                fontWeight = FontWeight.Bold
                                             )
-                                        }
-                                        if (isLocked) {
-                                            Surface(shape = RoundedCornerShape(50), color = Amber500) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Icon(Icons.Rounded.Lock, contentDescription = "مدفوع", tint = Sapphire900, modifier = Modifier.size(12.dp))
-                                                    Spacer(modifier = Modifier.width(3.dp))
-                                                    Text("بكود", style = MaterialTheme.typography.labelSmall, color = Sapphire900, fontWeight = FontWeight.Bold)
-                                                }
-                                            }
-                                        } else if (isUnlocked) {
-                                            Surface(shape = RoundedCornerShape(50), color = SuccessGreen) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Icon(Icons.Rounded.LockOpen, contentDescription = "مفتوح", tint = Color.White, modifier = Modifier.size(12.dp))
-                                                    Spacer(modifier = Modifier.width(3.dp))
-                                                    Text("مُفعّل", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                                                }
-                                            }
                                         }
                                     }
                                 }
-                                Column(modifier = Modifier.padding(12.dp)) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(
+                                        text = course.subject.ifBlank { "كورس تعليمي" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Teal600,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = course.title,
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = course.teacherName.ifBlank { "نخبة المدرسين" },
+                                        text = course.teacherName.ifBlank { "فريق الأكاديمية" },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1
                                     )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "${course.lessonsCount} درساً • ${course.durationHours} س",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = course.priceText.ifBlank { if (course.paid) "${course.priceAmount} ج.م" else "مجاني" },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (course.paid) Amber500 else Teal600
-                                        )
+                                    if (course.paid && !isUnlocked) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Amber500.copy(alpha = 0.16f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(vertical = 7.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Rounded.Key, contentDescription = null, tint = Amber600, modifier = Modifier.size(14.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "افتح الكورس بكود",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Amber600,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -531,256 +570,229 @@ fun HomeScreen(
             }
         }
 
-        // 7. Quick Code Redemption Callout Banner
-        val firstLockedCourse = courses.firstOrNull { it.paid && it.requiresCode && it.id !in unlockedCourseIds }
-        if (firstLockedCourse != null) {
-            item {
-                Spacer(modifier = Modifier.height(18.dp))
-                Surface(
-                    onClick = { onRedeemCourse(firstLockedCourse) },
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
-                    border = BorderStroke(1.dp, Amber500.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 820.dp)
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Amber500),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Key, contentDescription = null, tint = Sapphire900, modifier = Modifier.size(24.dp))
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("هل لديك كود تفعيل؟", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "افتح كورس «${firstLockedCourse.title}» أو أي كورس مدفوع فوراً.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text("تفعيل", style = MaterialTheme.typography.labelLarge, color = Amber500, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // 8. Latest Video Spotlight
+        // 7. Latest Video Lessons
         if (videos.isNotEmpty()) {
-            val latestVideo = videos.first()
             item {
                 Spacer(modifier = Modifier.height(20.dp))
                 TopSectionHeader(
-                    title = "أحدث فيديو تعليمي",
+                    title = "أحدث المحاضرات المرئية",
                     actionLabel = "المكتبة",
                     onActionClick = onNavigateCourses,
                     modifier = Modifier
-                        .widthIn(max = 820.dp)
-                        .padding(horizontal = 16.dp)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    onClick = { onOpenVideo(latestVideo) },
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 820.dp)
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 112.dp, height = 80.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                        ) {
-                            AcademyMediaImage(
-                                imageKey = latestVideo.imageKey,
-                                contentDescription = latestVideo.title,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.35f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.PlayCircle, contentDescription = "تشغيل", tint = Color.White, modifier = Modifier.size(34.dp))
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(latestVideo.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                text = "${latestVideo.teacherName} • ${latestVideo.durationText.ifBlank { "فيديو" }}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                            if (latestVideo.courseTitle.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(latestVideo.courseTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 9. Interactive Exam Banner
-        if (exams.isNotEmpty()) {
-            val latestExam = exams.first()
-            item {
-                Spacer(modifier = Modifier.height(18.dp))
-                Surface(
-                    onClick = { onStartExam(latestExam) },
-                    shape = RoundedCornerShape(22.dp),
-                    color = Sapphire800,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 820.dp)
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("امتحان تفاعلي جاهز", style = MaterialTheme.typography.labelMedium, color = Amber500)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(latestExam.title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${latestExam.questions.size} أسئلة • ${latestExam.durationMinutes} دقيقة", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Button(
-                            onClick = { onStartExam(latestExam) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Amber500, contentColor = Sapphire900),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("ابدأ الآن", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 10. Academy Contact & Gallery Preview
-        item {
-            Spacer(modifier = Modifier.height(18.dp))
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 820.dp)
-                    .padding(horizontal = 16.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("عن $academyName", style = MaterialTheme.typography.titleMedium)
-                        Text("${profile?.studentsCount ?: 0} طالب", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-                    }
-                    val aboutText = profile?.about?.takeIf { it.isNotBlank() }
-                    if (aboutText != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(aboutText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    val addressText = profile?.address?.takeIf { it.isNotBlank() }
-                    if (addressText != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(addressText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    val phoneText = profile?.phone?.takeIf { it.isNotBlank() }
-                    if (phoneText != null) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(phoneText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(onClick = onNavigateDashboard, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.DashboardCustomize, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("لوحة التحكم والأكواد والمدرسين")
-                    }
-                }
-            }
-        }
-
-        if (gallery.isNotEmpty()) {
-            item {
-                Spacer(modifier = Modifier.height(18.dp))
-                TopSectionHeader(
-                    title = "من معرض الصور",
-                    actionLabel = "المعرض",
-                    onActionClick = onNavigateTeachers,
-                    modifier = Modifier
-                        .widthIn(max = 820.dp)
+                        .widthIn(max = 860.dp)
                         .padding(horizontal = 16.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 820.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .widthIn(max = 860.dp)
                 ) {
-                    items(gallery.take(6), key = { it.id }) { photo ->
-                        Box(
-                            modifier = Modifier
-                                .size(width = 148.dp, height = 104.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(onClick = onNavigateTeachers)
+                    itemsIndexed(videos.take(6), key = { idx, v -> v.id.ifBlank { "vid_$idx" } }) { _, video ->
+                        Surface(
+                            onClick = { onOpenVideo(video) },
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                            modifier = Modifier.width(236.dp)
                         ) {
-                            AcademyMediaImage(
-                                imageKey = photo.imageKey,
-                                imageUrl = photo.imageUrl,
-                                imageData = photo.imageData,
-                                contentDescription = photo.title,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))))
-                            )
-                            Text(
-                                text = photo.title,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AcademyMediaImage(
+                                        imageKey = video.imageKey,
+                                        contentDescription = video.title,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Sapphire900.copy(alpha = 0.42f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.PlayCircle, contentDescription = "تشغيل", tint = Color.White, modifier = Modifier.size(28.dp))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(video.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(video.durationText.ifBlank { "مشاهدة الآن" }, style = MaterialTheme.typography.labelSmall, color = Teal600)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 8. Interactive Exams Teaser
+        if (exams.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(20.dp))
+                TopSectionHeader(
+                    title = "اختبر مستواك الآن",
+                    actionLabel = "كل الامتحانات",
+                    onActionClick = onNavigateExams,
+                    modifier = Modifier
+                        .widthIn(max = 860.dp)
+                        .padding(horizontal = 16.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 860.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    exams.take(3).forEach { exam ->
+                        Surface(
+                            onClick = { onStartExam(exam) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Teal600.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Quiz, contentDescription = null, tint = Teal600, modifier = Modifier.size(22.dp))
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(exam.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = "${exam.subject} • ${exam.questions.size} سؤال • ${exam.durationMinutes} دقيقة",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(shape = RoundedCornerShape(10.dp), color = Sapphire800) {
+                                    Text("ابدأ", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 9. Academy About Card
+        val aboutText = profile?.about?.takeIf { it.isNotBlank() }
+        val addressText = profile?.address?.takeIf { it.isNotBlank() }
+        val phoneText = profile?.phone?.takeIf { it.isNotBlank() }
+        if (aboutText != null || addressText != null || phoneText != null) {
+            item {
+                Spacer(modifier = Modifier.height(20.dp))
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 860.dp)
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text("عن $academyName", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        if (aboutText != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(aboutText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (addressText != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = Teal600, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(addressText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (phoneText != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Phone, contentDescription = null, tint = Teal600, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(phoneText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Gallery Preview
+        if (gallery.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(20.dp))
+                TopSectionHeader(
+                    title = "من أجواء الأكاديمية",
+                    actionLabel = "المعرض",
+                    onActionClick = onNavigateTeachers,
+                    modifier = Modifier
+                        .widthIn(max = 860.dp)
+                        .padding(horizontal = 16.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 860.dp)
+                ) {
+                    itemsIndexed(gallery.take(6), key = { idx, p -> p.id.ifBlank { "gal_$idx" } }) { _, photo ->
+                        Surface(
+                            onClick = onNavigateTeachers,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .width(180.dp)
+                                .height(116.dp)
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                AcademyMediaImage(
+                                    imageKey = photo.imageKey,
+                                    imageUrl = photo.imageUrl,
+                                    imageData = photo.imageData,
+                                    contentDescription = photo.title,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(listOf(Color.Transparent, Sapphire900.copy(alpha = 0.78f)))
+                                        )
+                                )
+                                Text(
+                                    text = photo.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(10.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -792,7 +804,67 @@ fun HomeScreen(
         TeacherQuickSheet(
             teacher = t,
             onDismiss = { inspectedTeacher = null },
-            onViewCourses = onNavigateCourses
+            onViewCourses = {
+                inspectedTeacher = null
+                onNavigateCourses()
+            }
         )
+    }
+}
+
+@Composable
+private fun HeroStatPill(label: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.White.copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    label: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = label, tint = accent, modifier = Modifier.size(21.dp))
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

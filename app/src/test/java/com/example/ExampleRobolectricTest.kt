@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.screens.AuthScreen
 import com.example.ui.theme.ManarAcademyTheme
@@ -57,6 +58,8 @@ class ExampleRobolectricTest {
       }
     }
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("google_sign_in_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("google_sign_in_button")
+      .performScrollTo()
+      .assertIsDisplayed()
   }
 }

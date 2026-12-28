@@ -8,7 +8,7 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // --- Hardened Global Helpers ---
+    // --- Hardened Role & Identity Helpers ---
     function isSignedIn() {
       return request.auth != null;
     }
@@ -17,8 +17,38 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    // Single immutable platform owner verified via Google Sign-In email claim
+    function isPlatformOwner() {
+      return isSignedIn() &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'mhmdrmdanalhrbawy03@gmail.com' &&
+        ('email_verified' in request.auth.token) &&
+        request.auth.token.email_verified == true;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isAssignedAdmin() {
+      return isSignedIn() &&
+        exists(userDocPath(request.auth.uid)) &&
+        get(userDocPath(request.auth.uid)).data.role == 'admin' &&
+        (!('disabled' in get(userDocPath(request.auth.uid)).data) ||
+          get(userDocPath(request.auth.uid)).data.disabled == false);
+    }
+
+    function isStaff() {
+      return isPlatformOwner() || isAssignedAdmin();
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCodeId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 32 && id.matches('^[A-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -50,8 +80,20 @@ service cloud.firestore {
     }
 
     // --- Entity Validators ---
-    function isValidAcademyProfile(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidAppUser(data, userId) {
+      return data.uid is string && data.uid == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        isOptionalString(data, 'displayName', 100) &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        data.role is string && data.role in ['owner', 'admin', 'student'] &&
+        data.disabled is bool &&
+        isValidTimestamp(data.lastSeenAt) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAcademyProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
         isOptionalString(data, 'tagline', 140) &&
         isOptionalString(data, 'about', 600) &&
@@ -66,8 +108,8 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
-    function isValidTeacher(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidTeacher(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
         data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 80 &&
         isOptionalString(data, 'bio', 500) &&
@@ -82,8 +124,8 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
-    function isValidCourse(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidCourse(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
         data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
         isOptionalString(data, 'description', 600) &&
@@ -104,8 +146,8 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
-    function isValidVideo(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidVideo(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 500 &&
         isOptionalString(data, 'description', 400) &&
@@ -118,8 +160,8 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
-    function isValidGalleryPhoto(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidGalleryPhoto(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
         data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
         isOptionalString(data, 'caption', 300) &&
@@ -141,8 +183,8 @@ service cloud.firestore {
         (!('explanation' in q) || (q.explanation is string && q.explanation.size() <= 300));
     }
 
-    function isValidExam(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidExam(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
         isOptionalInt(data, 'durationMinutes', 1, 240) &&
@@ -166,8 +208,8 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
-    function isValidAccessCode(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidAccessCode(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.code is string && data.code.size() >= 4 && data.code.size() <= 32 &&
         data.code.matches('^[A-Z0-9_\\-]+$') &&
         isOptionalString(data, 'courseId', 128) &&
@@ -190,8 +232,8 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
-    function isValidStudyMaterial(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidStudyMaterial(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         data.fileUrl is string && data.fileUrl.size() >= 1 && data.fileUrl.size() <= 500 &&
         data.fileType is string && data.fileType.size() >= 1 && data.fileType.size() <= 16 &&
@@ -206,8 +248,8 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
-    function isValidAppUpdateConfig(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidAppUpdateConfig(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.latestVersionCode is int && data.latestVersionCode >= 1 && data.latestVersionCode <= 1000000 &&
         data.minRequiredVersionCode is int && data.minRequiredVersionCode >= 1 && data.minRequiredVersionCode <= data.latestVersionCode &&
         data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 40 &&
@@ -220,58 +262,56 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
-    // --- User-Scoped Academy Workspace Collections ---
-    match /users/{userId} {
-      match /settings/{settingId} {
-        allow get: if isOwner(userId) && isValidId(settingId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidId(settingId) &&
-          incoming().keys().hasAll(['userId', 'name', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly([
-            'userId', 'name', 'tagline', 'about', 'phone', 'address',
-            'studentsCount', 'heroImageKey', 'heroImageUrl', 'heroImageData',
-            'announcementText', 'createdAt', 'updatedAt'
-          ]) &&
-          isValidAcademyProfile(incoming(), userId);
-        allow update: if isOwner(userId) && isValidId(settingId) &&
-          isValidAcademyProfile(incoming(), userId) &&
-          incoming().userId == existing().userId &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'tagline', 'about', 'phone', 'address',
-            'studentsCount', 'heroImageKey', 'heroImageUrl', 'heroImageData',
-            'announcementText', 'updatedAt'
-          ]);
-        allow delete: if isOwner(userId) && isValidId(settingId);
-      }
+    // --- Shared Academy Platform Space (/academy/main) ---
+    match /academy/{academyId} {
+      allow get: if isSignedIn() && academyId == 'main';
+      allow list: if false;
+      allow create: if isStaff() && academyId == 'main' &&
+        incoming().keys().hasAll(['userId', 'name', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'name', 'tagline', 'about', 'phone', 'address',
+          'studentsCount', 'heroImageKey', 'heroImageUrl', 'heroImageData',
+          'announcementText', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().userId == request.auth.uid &&
+        isValidAcademyProfile(incoming());
+      allow update: if isStaff() && academyId == 'main' &&
+        isValidAcademyProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'tagline', 'about', 'phone', 'address',
+          'studentsCount', 'heroImageKey', 'heroImageUrl', 'heroImageData',
+          'announcementText', 'updatedAt'
+        ]);
+      allow delete: if isPlatformOwner() && academyId == 'main';
 
       match /teachers/{teacherId} {
-        allow get: if isOwner(userId) && isValidId(teacherId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidId(teacherId) &&
+        allow get: if isSignedIn() && academyId == 'main' && isValidId(teacherId);
+        allow list: if isSignedIn() && academyId == 'main';
+        allow create: if isStaff() && academyId == 'main' && isValidId(teacherId) &&
           incoming().keys().hasAll(['userId', 'name', 'specialty', 'createdAt', 'updatedAt']) &&
           incoming().keys().hasOnly([
             'userId', 'name', 'specialty', 'bio', 'experienceYears', 'rating',
             'avatarColorHex', 'imageKey', 'imageUrl', 'imageData', 'availableNow',
             'createdAt', 'updatedAt'
           ]) &&
-          isValidTeacher(incoming(), userId);
-        allow update: if isOwner(userId) && isValidId(teacherId) &&
-          isValidTeacher(incoming(), userId) &&
-          incoming().userId == existing().userId &&
+          incoming().userId == request.auth.uid &&
+          isValidTeacher(incoming());
+        allow update: if isStaff() && academyId == 'main' && isValidId(teacherId) &&
+          isValidTeacher(incoming()) &&
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'specialty', 'bio', 'experienceYears', 'rating',
             'avatarColorHex', 'imageKey', 'imageUrl', 'imageData', 'availableNow',
             'updatedAt'
           ]);
-        allow delete: if isOwner(userId) && isValidId(teacherId);
+        allow delete: if isStaff() && academyId == 'main' && isValidId(teacherId);
       }
 
       match /courses/{courseId} {
-        allow get: if isOwner(userId) && isValidId(courseId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidId(courseId) &&
+        allow get: if isSignedIn() && academyId == 'main' && isValidId(courseId);
+        allow list: if isSignedIn() && academyId == 'main';
+        allow create: if isStaff() && academyId == 'main' && isValidId(courseId) &&
           incoming().keys().hasAll(['userId', 'title', 'subject', 'createdAt', 'updatedAt']) &&
           incoming().keys().hasOnly([
             'userId', 'title', 'description', 'subject', 'gradeLevel',
@@ -280,10 +320,10 @@ service cloud.firestore {
             'imageKey', 'imageUrl', 'imageData',
             'createdAt', 'updatedAt'
           ]) &&
-          isValidCourse(incoming(), userId);
-        allow update: if isOwner(userId) && isValidId(courseId) &&
-          isValidCourse(incoming(), userId) &&
-          incoming().userId == existing().userId &&
+          incoming().userId == request.auth.uid &&
+          isValidCourse(incoming());
+        allow update: if isStaff() && academyId == 'main' && isValidId(courseId) &&
+          isValidCourse(incoming()) &&
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'description', 'subject', 'gradeLevel',
@@ -292,79 +332,204 @@ service cloud.firestore {
             'imageKey', 'imageUrl', 'imageData',
             'updatedAt'
           ]);
-        allow delete: if isOwner(userId) && isValidId(courseId);
+        allow delete: if isStaff() && academyId == 'main' && isValidId(courseId);
       }
 
       match /videos/{videoId} {
-        allow get: if isOwner(userId) && isValidId(videoId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidId(videoId) &&
+        allow get: if isSignedIn() && academyId == 'main' && isValidId(videoId);
+        allow list: if isSignedIn() && academyId == 'main';
+        allow create: if isStaff() && academyId == 'main' && isValidId(videoId) &&
           incoming().keys().hasAll(['userId', 'title', 'videoUrl', 'createdAt', 'updatedAt']) &&
           incoming().keys().hasOnly([
             'userId', 'title', 'description', 'videoUrl', 'courseId',
             'courseTitle', 'teacherName', 'durationText', 'imageKey',
             'createdAt', 'updatedAt'
           ]) &&
-          isValidVideo(incoming(), userId);
-        allow update: if isOwner(userId) && isValidId(videoId) &&
-          isValidVideo(incoming(), userId) &&
-          incoming().userId == existing().userId &&
+          incoming().userId == request.auth.uid &&
+          isValidVideo(incoming());
+        allow update: if isStaff() && academyId == 'main' && isValidId(videoId) &&
+          isValidVideo(incoming()) &&
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'description', 'videoUrl', 'courseId',
             'courseTitle', 'teacherName', 'durationText', 'imageKey',
             'updatedAt'
           ]);
-        allow delete: if isOwner(userId) && isValidId(videoId);
+        allow delete: if isStaff() && academyId == 'main' && isValidId(videoId);
       }
 
       match /gallery/{photoId} {
-        allow get: if isOwner(userId) && isValidId(photoId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidId(photoId) &&
+        allow get: if isSignedIn() && academyId == 'main' && isValidId(photoId);
+        allow list: if isSignedIn() && academyId == 'main';
+        allow create: if isStaff() && academyId == 'main' && isValidId(photoId) &&
           incoming().keys().hasAll(['userId', 'title', 'category', 'createdAt', 'updatedAt']) &&
           incoming().keys().hasOnly([
             'userId', 'title', 'category', 'caption',
             'imageKey', 'imageUrl', 'imageData',
             'createdAt', 'updatedAt'
           ]) &&
-          isValidGalleryPhoto(incoming(), userId);
-        allow update: if isOwner(userId) && isValidId(photoId) &&
-          isValidGalleryPhoto(incoming(), userId) &&
-          incoming().userId == existing().userId &&
+          incoming().userId == request.auth.uid &&
+          isValidGalleryPhoto(incoming());
+        allow update: if isStaff() && academyId == 'main' && isValidId(photoId) &&
+          isValidGalleryPhoto(incoming()) &&
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'category', 'caption',
             'imageKey', 'imageUrl', 'imageData',
             'updatedAt'
           ]);
-        allow delete: if isOwner(userId) && isValidId(photoId);
+        allow delete: if isStaff() && academyId == 'main' && isValidId(photoId);
       }
 
       match /exams/{examId} {
-        allow get: if isOwner(userId) && isValidId(examId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidId(examId) &&
+        allow get: if isSignedIn() && academyId == 'main' && isValidId(examId);
+        allow list: if isSignedIn() && academyId == 'main';
+        allow create: if isStaff() && academyId == 'main' && isValidId(examId) &&
           incoming().keys().hasAll(['userId', 'title', 'subject', 'questions', 'createdAt', 'updatedAt']) &&
           incoming().keys().hasOnly([
             'userId', 'title', 'subject', 'durationMinutes', 'passingScore',
             'questions', 'createdAt', 'updatedAt'
           ]) &&
-          isValidExam(incoming(), userId);
-        allow update: if isOwner(userId) && isValidId(examId) &&
-          isValidExam(incoming(), userId) &&
-          incoming().userId == existing().userId &&
+          incoming().userId == request.auth.uid &&
+          isValidExam(incoming());
+        allow update: if isStaff() && academyId == 'main' && isValidId(examId) &&
+          isValidExam(incoming()) &&
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'subject', 'durationMinutes', 'passingScore',
             'questions', 'updatedAt'
           ]);
-        allow delete: if isOwner(userId) && isValidId(examId);
+        allow delete: if isStaff() && academyId == 'main' && isValidId(examId);
       }
 
+      match /materials/{materialId} {
+        allow get: if isSignedIn() && academyId == 'main' && isValidId(materialId);
+        allow list: if isSignedIn() && academyId == 'main';
+        allow create: if isStaff() && academyId == 'main' && isValidId(materialId) &&
+          incoming().keys().hasAll(['userId', 'title', 'fileUrl', 'fileType', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'description', 'subject', 'courseId', 'courseTitle',
+            'teacherName', 'fileUrl', 'fileType', 'sizeLabel', 'pagesCount',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().userId == request.auth.uid &&
+          isValidStudyMaterial(incoming());
+        allow update: if isStaff() && academyId == 'main' && isValidId(materialId) &&
+          isValidStudyMaterial(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'subject', 'courseId', 'courseTitle',
+            'teacherName', 'fileUrl', 'fileType', 'sizeLabel', 'pagesCount',
+            'updatedAt'
+          ]);
+        allow delete: if isStaff() && academyId == 'main' && isValidId(materialId);
+      }
+
+      // Access codes keyed by normalized uppercase code string so students can ONLY fetch the exact code they enter
+      match /accessCodes/{codeId} {
+        allow get: if isSignedIn() && academyId == 'main' && isValidCodeId(codeId);
+        allow list: if isStaff() && academyId == 'main';
+        allow create: if isStaff() && academyId == 'main' && isValidCodeId(codeId) &&
+          incoming().keys().hasAll([
+            'userId', 'code', 'maxUses', 'usedCount', 'active', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'code', 'courseId', 'courseTitle', 'maxUses', 'usedCount',
+            'active', 'note', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().userId == request.auth.uid &&
+          incoming().code == codeId &&
+          isValidAccessCode(incoming());
+        allow update: if academyId == 'main' && isValidCodeId(codeId) && (
+          // Staff full edit (except code & createdAt)
+          (isStaff() &&
+            isValidAccessCode(incoming()) &&
+            incoming().code == existing().code &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'courseId', 'courseTitle', 'maxUses', 'usedCount', 'active', 'note', 'updatedAt'
+            ]))
+          ||
+          // Student atomic voucher redemption: increment usedCount by exactly +1 when active & under maxUses
+          (isSignedIn() &&
+            existing().active == true &&
+            existing().usedCount < existing().maxUses &&
+            incoming().usedCount == existing().usedCount + 1 &&
+            isValidTimestamp(incoming().updatedAt) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt']))
+        );
+        allow delete: if isStaff() && academyId == 'main' && isValidCodeId(codeId);
+      }
+
+      // Mandatory app update control — strictly Owner only
+      match /appUpdates/{configId} {
+        allow get: if isSignedIn() && academyId == 'main' && isValidId(configId);
+        allow list: if false;
+        allow create: if isPlatformOwner() && academyId == 'main' && configId == 'config' &&
+          incoming().keys().hasAll([
+            'userId', 'latestVersionCode', 'minRequiredVersionCode',
+            'latestVersionName', 'mandatory', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'latestVersionCode', 'minRequiredVersionCode',
+            'latestVersionName', 'title', 'releaseNotes', 'apkUrl',
+            'fileSizeLabel', 'mandatory', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().userId == request.auth.uid &&
+          isValidAppUpdateConfig(incoming());
+        allow update: if isPlatformOwner() && academyId == 'main' && configId == 'config' &&
+          isValidAppUpdateConfig(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'latestVersionCode', 'minRequiredVersionCode',
+            'latestVersionName', 'title', 'releaseNotes', 'apkUrl',
+            'fileSizeLabel', 'mandatory', 'updatedAt'
+          ]);
+        allow delete: if isPlatformOwner() && academyId == 'main' && configId == 'config';
+      }
+    }
+
+    // --- User Profiles, Role Management & Private Student Records ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isPlatformOwner();
+      allow list: if isPlatformOwner();
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        incoming().keys().hasAll([
+          'uid', 'email', 'role', 'disabled', 'lastSeenAt', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoUrl', 'role', 'disabled',
+          'lastSeenAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidAppUser(incoming(), userId) &&
+        incoming().disabled == false &&
+        (
+          (isPlatformOwner() && incoming().role == 'owner') ||
+          (!isPlatformOwner() && incoming().role == 'student')
+        );
+      allow update: if isValidId(userId) && isValidAppUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt && (
+          // Self-profile refresh only (cannot alter role or disabled)
+          (isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoUrl', 'lastSeenAt', 'updatedAt'
+            ]))
+          ||
+          // Platform owner promotes/demotes non-owner users between 'admin' and 'student'
+          (isPlatformOwner() &&
+            existing().email.lower() != 'mhmdrmdanalhrbawy03@gmail.com' &&
+            incoming().role in ['admin', 'student'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'disabled', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+
       match /examResults/{resultId} {
-        allow get: if isOwner(userId) && isValidId(resultId);
-        allow list: if isOwner(userId);
+        allow get: if (isOwner(userId) || isStaff()) && isValidId(resultId);
+        allow list: if isOwner(userId) || isStaff();
         allow create: if isOwner(userId) && isValidId(resultId) &&
           incoming().keys().hasAll([
             'userId', 'examId', 'examTitle', 'studentName',
@@ -381,32 +546,9 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(resultId);
       }
 
-      match /accessCodes/{codeId} {
-        allow get: if isOwner(userId) && isValidId(codeId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidId(codeId) &&
-          incoming().keys().hasAll([
-            'userId', 'code', 'maxUses', 'usedCount', 'active', 'createdAt', 'updatedAt'
-          ]) &&
-          incoming().keys().hasOnly([
-            'userId', 'code', 'courseId', 'courseTitle', 'maxUses', 'usedCount',
-            'active', 'note', 'createdAt', 'updatedAt'
-          ]) &&
-          isValidAccessCode(incoming(), userId);
-        allow update: if isOwner(userId) && isValidId(codeId) &&
-          isValidAccessCode(incoming(), userId) &&
-          incoming().userId == existing().userId &&
-          incoming().code == existing().code &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'courseId', 'courseTitle', 'maxUses', 'usedCount', 'active', 'note', 'updatedAt'
-          ]);
-        allow delete: if isOwner(userId) && isValidId(codeId);
-      }
-
       match /enrollments/{courseId} {
-        allow get: if isOwner(userId) && isValidId(courseId);
-        allow list: if isOwner(userId);
+        allow get: if (isOwner(userId) || isStaff()) && isValidId(courseId);
+        allow list: if isOwner(userId) || isStaff();
         allow create: if isOwner(userId) && isValidId(courseId) &&
           incoming().keys().hasAll([
             'userId', 'courseId', 'courseTitle', 'codeUsed', 'studentName', 'createdAt', 'updatedAt'
@@ -416,56 +558,7 @@ service cloud.firestore {
           ]) &&
           isValidEnrollment(incoming(), userId);
         allow update: if false; // Enrollments are immutable unlock records
-        allow delete: if isOwner(userId) && isValidId(courseId);
-      }
-
-      match /materials/{materialId} {
-        allow get: if isOwner(userId) && isValidId(materialId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidId(materialId) &&
-          incoming().keys().hasAll(['userId', 'title', 'fileUrl', 'fileType', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly([
-            'userId', 'title', 'description', 'subject', 'courseId', 'courseTitle',
-            'teacherName', 'fileUrl', 'fileType', 'sizeLabel', 'pagesCount',
-            'createdAt', 'updatedAt'
-          ]) &&
-          isValidStudyMaterial(incoming(), userId);
-        allow update: if isOwner(userId) && isValidId(materialId) &&
-          isValidStudyMaterial(incoming(), userId) &&
-          incoming().userId == existing().userId &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'description', 'subject', 'courseId', 'courseTitle',
-            'teacherName', 'fileUrl', 'fileType', 'sizeLabel', 'pagesCount',
-            'updatedAt'
-          ]);
-        allow delete: if isOwner(userId) && isValidId(materialId);
-      }
-
-      match /appUpdates/{configId} {
-        allow get: if isOwner(userId) && isValidId(configId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidId(configId) &&
-          incoming().keys().hasAll([
-            'userId', 'latestVersionCode', 'minRequiredVersionCode',
-            'latestVersionName', 'mandatory', 'createdAt', 'updatedAt'
-          ]) &&
-          incoming().keys().hasOnly([
-            'userId', 'latestVersionCode', 'minRequiredVersionCode',
-            'latestVersionName', 'title', 'releaseNotes', 'apkUrl',
-            'fileSizeLabel', 'mandatory', 'createdAt', 'updatedAt'
-          ]) &&
-          isValidAppUpdateConfig(incoming(), userId);
-        allow update: if isOwner(userId) && isValidId(configId) &&
-          isValidAppUpdateConfig(incoming(), userId) &&
-          incoming().userId == existing().userId &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'latestVersionCode', 'minRequiredVersionCode',
-            'latestVersionName', 'title', 'releaseNotes', 'apkUrl',
-            'fileSizeLabel', 'mandatory', 'updatedAt'
-          ]);
-        allow delete: if isOwner(userId) && isValidId(configId);
+        allow delete: if isStaff() && isValidId(courseId);
       }
     }
   }

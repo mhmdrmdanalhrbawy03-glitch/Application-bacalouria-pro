@@ -67,7 +67,7 @@ import com.example.ui.theme.Amber500
 fun TeachersAndGalleryScreen(
     teachers: List<Teacher>,
     gallery: List<GalleryPhoto>,
-    onAddFromDashboard: () -> Unit
+    onAddFromDashboard: (() -> Unit)? = null
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Teachers, 1 = Gallery
     var selectedCategory by remember { mutableStateOf("الكل") }
@@ -129,9 +129,13 @@ fun TeachersAndGalleryScreen(
             if (teachers.isEmpty()) {
                 EmptyStateCard(
                     title = "لا يوجد مدرسون مسجلون بعد",
-                    description = "أضف أسماء وتخصصات وخبرات وصور المدرسين من لوحة التحكم ليظهروا في واجهة الأكاديمية.",
+                    description = if (onAddFromDashboard != null) {
+                        "أضف أسماء وتخصصات وخبرات وصور المدرسين من لوحة التحكم ليظهروا في واجهة الأكاديمية."
+                    } else {
+                        "سيتم إضافة بيانات المدرسين قريبًا من قِبل إدارة الأكاديمية."
+                    },
                     icon = Icons.Rounded.Groups,
-                    actionLabel = "إضافة مدرس من لوحة التحكم",
+                    actionLabel = if (onAddFromDashboard != null) "إضافة مدرس من لوحة التحكم" else null,
                     onAction = onAddFromDashboard,
                     modifier = Modifier
                         .widthIn(max = 600.dp)
@@ -276,9 +280,13 @@ fun TeachersAndGalleryScreen(
             if (filteredPhotos.isEmpty()) {
                 EmptyStateCard(
                     title = "معرض الصور فارغ",
-                    description = "أضف صور القاعات والمعامل والفعاليات والتكريمات من جهازك أو عبر روابط من لوحة التحكم.",
+                    description = if (onAddFromDashboard != null) {
+                        "أضف صور القاعات والمعامل والفعاليات والتكريمات من جهازك أو عبر روابط من لوحة التحكم."
+                    } else {
+                        "ستُعرض صور الأكاديمية والفعاليات هنا فور نشرها."
+                    },
                     icon = Icons.Rounded.PhotoLibrary,
-                    actionLabel = "إضافة صور من لوحة التحكم",
+                    actionLabel = if (onAddFromDashboard != null) "إضافة صور من لوحة التحكم" else null,
                     onAction = onAddFromDashboard,
                     modifier = Modifier
                         .widthIn(max = 600.dp)

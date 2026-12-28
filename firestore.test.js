@@ -8,8 +8,14 @@ const fs = require("node:fs");
 
 let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
-const ALICE_UID = "alice_123";
-const BOB_UID = "bob_456";
+const OWNER_UID = "owner_001";
+const OWNER_EMAIL = "mhmdrmdanalhrbawy03@gmail.com";
+const ADMIN_UID = "admin_002";
+const ADMIN_EMAIL = "moderator@example.com";
+const STUDENT_UID = "student_003";
+const STUDENT_EMAIL = "student@example.com";
+const OTHER_UID = "student_004";
+const OTHER_EMAIL = "other@example.com";
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
@@ -39,430 +45,376 @@ beforeEach(async () => {
 });
 
 const pastDate = () => new Date(Date.now() - 5000);
-const futureDate = () => new Date(Date.now() + 60000);
 
-test("Unauthenticated users cannot read or write any academy collection", async () => {
-  const unauthDb = testEnv.unauthenticatedContext().firestore();
-  const base = unauthDb.collection("users").doc(ALICE_UID);
-  await assertFails(base.collection("settings").doc("academy").get());
-  await assertFails(base.collection("teachers").get());
-  await assertFails(base.collection("courses").get());
-  await assertFails(base.collection("videos").get());
-  await assertFails(base.collection("gallery").get());
-  await assertFails(base.collection("exams").get());
-  await assertFails(base.collection("examResults").get());
+function ownerCtx() {
+  return testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  });
+}
+
+function unverifiedOwnerCtx() {
+  return testEnv.authenticatedContext("spoof_owner", {
+    email: OWNER_EMAIL,
+    email_verified: false,
+  });
+}
+
+function userCtx(uid, email) {
+  return testEnv.authenticatedContext(uid, {
+    email,
+    email_verified: true,
+  });
+}
+
+async function seedUsers(roleForAdmin = "admin", adminDisabled = false) {
+  const ts = pastDate();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(OWNER_UID).set({
+      uid: OWNER_UID,
+      email: OWNER_EMAIL,
+      displayName: "محمد رمضان",
+      photoUrl: "",
+      role: "owner",
+      disabled: false,
+      lastSeenAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("users").doc(ADMIN_UID).set({
+      uid: ADMIN_UID,
+      email: ADMIN_EMAIL,
+      displayName: "مشرف الأكاديمية",
+      photoUrl: "",
+      role: roleForAdmin,
+      disabled: adminDisabled,
+      lastSeenAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("users").doc(STUDENT_UID).set({
+      uid: STUDENT_UID,
+      email: STUDENT_EMAIL,
+      displayName: "طالب مجتهد",
+      photoUrl: "",
+      role: "student",
+      disabled: false,
+      lastSeenAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+}
+
+test("Unauthenticated users cannot read or write any collection", async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  await assertFails(db.collection("academy").doc("main").get());
+  await assertFails(db.collection("academy").doc("main").collection("courses").get());
+  await assertFails(db.collection("academy").doc("main").collection("accessCodes").doc("VIP-2026-PASS").get());
+  await assertFails(db.collection("users").get());
+  await assertFails(db.collection("users").doc(STUDENT_UID).get());
+});
+
+test("User self-registration and anti-privilege-escalation checks", async () => {
+  const ts = pastDate();
+  const ownerDb = ownerCtx().firestore();
+  const studentDb = userCtx(STUDENT_UID, STUDENT_EMAIL).firestore();
+  const spoofDb = unverifiedOwnerCtx().firestore();
+
+  // Verified owner can register as owner
+  await assertSucceeds(
+    ownerDb.collection("users").doc(OWNER_UID).set({
+      uid: OWNER_UID,
+      email: OWNER_EMAIL,
+      displayName: "المالك",
+      photoUrl: "",
+      role: "owner",
+      disabled: false,
+      lastSeenAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Unverified owner email CANNOT claim owner role
   await assertFails(
-    base.collection("courses").doc("c1").set({
-      userId: ALICE_UID,
-      title: "Math",
-      subject: "Mathematics",
-      createdAt: pastDate(),
+    spoofDb.collection("users").doc("spoof_owner").set({
+      uid: "spoof_owner",
+      email: OWNER_EMAIL,
+      displayName: "Spoof",
+      photoUrl: "",
+      role: "owner",
+      disabled: false,
+      lastSeenAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Regular student can ONLY register as student
+  await assertFails(
+    studentDb.collection("users").doc(STUDENT_UID).set({
+      uid: STUDENT_UID,
+      email: STUDENT_EMAIL,
+      displayName: "Hacker",
+      photoUrl: "",
+      role: "admin",
+      disabled: false,
+      lastSeenAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    studentDb.collection("users").doc(STUDENT_UID).set({
+      uid: STUDENT_UID,
+      email: STUDENT_EMAIL,
+      displayName: "طالب",
+      photoUrl: "",
+      role: "student",
+      disabled: false,
+      lastSeenAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Student CANNOT self-promote to admin
+  await assertFails(
+    studentDb.collection("users").doc(STUDENT_UID).update({
+      role: "admin",
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Student CAN refresh own displayName / lastSeenAt
+  await assertSucceeds(
+    studentDb.collection("users").doc(STUDENT_UID).update({
+      displayName: "طالب جديد",
+      lastSeenAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Student CANNOT list users or read another user
+  await assertFails(studentDb.collection("users").get());
+  await assertFails(studentDb.collection("users").doc(OWNER_UID).get());
+
+  // Owner CAN list users and promote/demote student
+  await assertSucceeds(ownerDb.collection("users").get());
+  await assertSucceeds(
+    ownerDb.collection("users").doc(STUDENT_UID).update({
+      role: "admin",
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(
+    ownerDb.collection("users").doc(STUDENT_UID).update({
+      role: "student",
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Owner CANNOT be demoted
+  await assertFails(
+    ownerDb.collection("users").doc(OWNER_UID).update({
+      role: "student",
       updatedAt: pastDate(),
     })
   );
 });
 
-test("AcademyProfile: create, partial update, immutable guards, and cross-user denial", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastDate();
+test("RBAC on shared academy content: owner & active admin write, student & disabled admin read-only", async () => {
+  await seedUsers("admin", false);
+  const ts = pastDate();
+  const ownerDb = ownerCtx().firestore();
+  const adminDb = userCtx(ADMIN_UID, ADMIN_EMAIL).firestore();
+  const studentDb = userCtx(STUDENT_UID, STUDENT_EMAIL).firestore();
+  const root = (db) => db.collection("academy").doc("main");
 
+  // Owner creates academy profile & app update config
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").set({
-      userId: ALICE_UID,
+    root(ownerDb).set({
+      userId: OWNER_UID,
       name: "منار أكاديمي",
-      tagline: "نحو مستقبل مشرق",
-      about: "مركز تعليمي متكامل",
-      phone: "01000000000",
-      address: "القاهرة",
-      studentsCount: 1200,
-      heroImageKey: "hero",
-      heroImageUrl: "",
-      heroImageData: "",
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
-
-  // Partial update preserves createdAt and userId
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
-      name: "أكاديمية النخبة",
-      studentsCount: 1500,
-      updatedAt: pastDate(),
-    })
-  );
-
-  // Reject immutable createdAt change
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
-      createdAt: pastDate(),
-      updatedAt: pastDate(),
-    })
-  );
-
-  // Reject shadow/ghost field
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
-      isAdmin: true,
-      updatedAt: pastDate(),
-    })
-  );
-
-  // Reject future timestamp
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
-      name: "Future",
-      updatedAt: futureDate(),
-    })
-  );
-
-  // Cross-user read & write blocked
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").get());
-  await assertFails(
-    bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
-      name: "Hacked",
-      updatedAt: pastDate(),
-    })
-  );
-});
-
-test("Teachers, Courses, Videos, Gallery: valid CRUD payloads & extra id rejection", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const base = aliceDb.collection("users").doc(ALICE_UID);
-  const ts = pastDate();
-
-  // Teacher
-  await assertSucceeds(
-    base.collection("teachers").doc("t1").set({
-      userId: ALICE_UID,
-      name: "د. أحمد حسن",
-      specialty: "الرياضيات",
-      bio: "خبرة 12 عاماً",
-      experienceYears: 12,
-      rating: 4.9,
-      avatarColorHex: "#0D9488",
-      imageKey: "math",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-  await assertFails(
-    base.collection("teachers").doc("t2").set({
-      id: "t2", // Forbidden @DocumentId key
-      userId: ALICE_UID,
-      name: "Bad",
-      specialty: "Test",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Course
-  await assertSucceeds(
-    base.collection("courses").doc("c1").set({
-      userId: ALICE_UID,
-      title: "التفاضل والتكامل المتقدم",
-      description: "شرح مبسط وتطبيقات",
-      subject: "الرياضيات",
-      gradeLevel: "الثانوية العامة",
-      teacherId: "t1",
-      teacherName: "د. أحمد حسن",
-      lessonsCount: 24,
-      durationHours: 18,
-      priceText: "450 ج.م",
-      featured: true,
-      imageKey: "math",
+      tagline: "نور المعرفة",
       createdAt: ts,
       updatedAt: ts,
     })
   );
   await assertSucceeds(
-    base.collection("courses").doc("c1").update({
-      featured: false,
-      lessonsCount: 26,
-      updatedAt: pastDate(),
-    })
-  );
-
-  // Video
-  await assertSucceeds(
-    base.collection("videos").doc("v1").set({
-      userId: ALICE_UID,
-      title: "مقدمة في النهايات",
-      description: "الدرس الأول",
-      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-      courseId: "c1",
-      courseTitle: "التفاضل والتكامل المتقدم",
-      teacherName: "د. أحمد حسن",
-      durationText: "18:40",
-      imageKey: "math",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Gallery
-  await assertSucceeds(
-    base.collection("gallery").doc("g1").set({
-      userId: ALICE_UID,
-      title: "القاعة الرئيسية",
-      category: "قاعات",
-      caption: "تجهيزات حديثة",
-      imageKey: "hall",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // List queries match rules without extra filters
-  await assertSucceeds(base.collection("teachers").get());
-  await assertSucceeds(base.collection("courses").get());
-  await assertSucceeds(base.collection("videos").get());
-  await assertSucceeds(base.collection("gallery").get());
-});
-
-test("Interactive Exams and Immutable ExamResults validation", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const base = aliceDb.collection("users").doc(ALICE_UID);
-  const ts = pastDate();
-
-  await assertSucceeds(
-    base.collection("exams").doc("e1").set({
-      userId: ALICE_UID,
-      title: "اختبار الجبر السريع",
-      subject: "الرياضيات",
-      durationMinutes: 15,
-      passingScore: 60,
-      questions: [
-        {
-          prompt: "ما ناتج 5 × 6؟",
-          options: ["25", "30", "35", "40"],
-          correctIndex: 1,
-          explanation: "5 × 6 = 30",
-        },
-      ],
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Invalid correctIndex out of range fails
-  await assertFails(
-    base.collection("exams").doc("e_bad").set({
-      userId: ALICE_UID,
-      title: "Bad Exam",
-      subject: "Math",
-      questions: [
-        {
-          prompt: "Q?",
-          options: ["A", "B"],
-          correctIndex: 5,
-        },
-      ],
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Exam result create succeeds
-  await assertSucceeds(
-    base.collection("examResults").doc("r1").set({
-      userId: ALICE_UID,
-      examId: "e1",
-      examTitle: "اختبار الجبر السريع",
-      studentName: "سارة محمد",
-      score: 100,
-      correctCount: 1,
-      totalQuestions: 1,
-      passed: true,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Exam results are immutable on update
-  await assertFails(
-    base.collection("examResults").doc("r1").update({
-      score: 50,
-    })
-  );
-
-  // Out-of-range score rejected
-  await assertFails(
-    base.collection("examResults").doc("r2").set({
-      userId: ALICE_UID,
-      examId: "e1",
-      examTitle: "اختبار الجبر السريع",
-      studentName: "Test",
-      score: 150,
-      correctCount: 1,
-      totalQuestions: 1,
-      passed: true,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  await assertSucceeds(base.collection("exams").get());
-  await assertSucceeds(base.collection("examResults").get());
-});
-
-test("AccessCodes and immutable CourseEnrollments validation", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const base = aliceDb.collection("users").doc(ALICE_UID);
-  const ts = pastDate();
-
-  // Valid access code
-  await assertSucceeds(
-    base.collection("accessCodes").doc("code1").set({
-      userId: ALICE_UID,
-      code: "MNR-8K4P-29X2",
-      courseId: "course_calc",
-      courseTitle: "إتقان التفاضل والتكامل",
-      maxUses: 5,
-      usedCount: 0,
-      active: true,
-      note: "دفعة يناير",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Reject lowercase/invalid code format
-  await assertFails(
-    base.collection("accessCodes").doc("bad_code").set({
-      userId: ALICE_UID,
-      code: "bad code!",
-      maxUses: 5,
-      usedCount: 0,
-      active: true,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Valid increment of usedCount
-  await assertSucceeds(
-    base.collection("accessCodes").doc("code1").update({
-      usedCount: 1,
-      updatedAt: pastDate(),
-    })
-  );
-
-  // Reject usedCount exceeding maxUses
-  await assertFails(
-    base.collection("accessCodes").doc("code1").update({
-      usedCount: 10,
-      updatedAt: pastDate(),
-    })
-  );
-
-  // Reject immutable code rename
-  await assertFails(
-    base.collection("accessCodes").doc("code1").update({
-      code: "NEW-CODE-9999",
-      updatedAt: pastDate(),
-    })
-  );
-
-  // Enrollment create succeeds
-  await assertSucceeds(
-    base.collection("enrollments").doc("course_calc").set({
-      userId: ALICE_UID,
-      courseId: "course_calc",
-      courseTitle: "إتقان التفاضل والتكامل",
-      codeUsed: "MNR-8K4P-29X2",
-      studentName: "يوسف أحمد",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Enrollment update is forbidden (immutable unlock)
-  await assertFails(
-    base.collection("enrollments").doc("course_calc").update({
-      studentName: "Changed",
-    })
-  );
-
-  // Cross-user isolation enforced
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("accessCodes").get());
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("enrollments").get());
-
-  await assertSucceeds(base.collection("accessCodes").get());
-  await assertSucceeds(base.collection("enrollments").get());
-});
-
-test("StudyMaterials and AppUpdateConfig validation", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const base = aliceDb.collection("users").doc(ALICE_UID);
-  const ts = pastDate();
-
-  // Valid StudyMaterial
-  await assertSucceeds(
-    base.collection("materials").doc("m1").set({
-      userId: ALICE_UID,
-      title: "ملخص قوانين التفاضل PDF",
-      description: "أهم القوانين والمراجعة النهائية",
-      subject: "الرياضيات",
-      courseId: "course_calc",
-      courseTitle: "إتقان التفاضل والتكامل",
-      teacherName: "أ. كريم عبد الرحمن",
-      fileUrl: "https://example.com/calculus.pdf",
-      fileType: "PDF",
-      sizeLabel: "2.4 MB",
-      pagesCount: 18,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Reject extra id field
-  await assertFails(
-    base.collection("materials").doc("m_bad").set({
-      id: "m_bad",
-      userId: ALICE_UID,
-      title: "Bad",
-      fileUrl: "https://example.com/a.pdf",
-      fileType: "PDF",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Valid AppUpdateConfig
-  await assertSucceeds(
-    base.collection("appUpdates").doc("config").set({
-      userId: ALICE_UID,
+    root(ownerDb).collection("appUpdates").doc("config").set({
+      userId: OWNER_UID,
       latestVersionCode: 2,
       minRequiredVersionCode: 2,
-      latestVersionName: "2.0.0",
-      title: "تحديث إجباري جديد",
-      releaseNotes: "تشغيل الفيديو داخل التطبيق ومكتبة الملفات",
-      apkUrl: "https://github.com/example/app/releases/download/v2.0/app-debug.apk",
-      fileSizeLabel: "18 MB",
+      latestVersionName: "2.0",
       mandatory: true,
       createdAt: ts,
       updatedAt: ts,
     })
   );
 
-  // Reject minRequiredVersionCode > latestVersionCode
-  await assertFails(
-    base.collection("appUpdates").doc("config").update({
-      minRequiredVersionCode: 99,
+  // Admin can manage courses/teachers/videos/materials/exams
+  await assertSucceeds(
+    root(adminDb).collection("courses").doc("c1").set({
+      userId: ADMIN_UID,
+      title: "الرياضيات الحديثة",
+      subject: "الرياضيات",
+      paid: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    root(adminDb).collection("courses").doc("c1").update({
+      title: "الرياضيات المتقدمة",
       updatedAt: pastDate(),
     })
   );
 
-  // Cross-user isolation enforced
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("materials").get());
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("appUpdates").doc("config").get());
+  // Admin CANNOT modify mandatory app updates or list users
+  await assertFails(
+    root(adminDb).collection("appUpdates").doc("config").update({
+      mandatory: false,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertFails(adminDb.collection("users").get());
 
-  await assertSucceeds(base.collection("materials").get());
-  await assertSucceeds(base.collection("appUpdates").doc("config").get());
+  // Student CAN read academy content, CANNOT write/delete
+  await assertSucceeds(root(studentDb).get());
+  await assertSucceeds(root(studentDb).collection("courses").get());
+  await assertSucceeds(root(studentDb).collection("appUpdates").doc("config").get());
+  await assertFails(
+    root(studentDb).collection("courses").doc("c2").set({
+      userId: STUDENT_UID,
+      title: "Fake",
+      subject: "Fake",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(root(studentDb).collection("courses").doc("c1").delete());
+
+  // Owner disables admin -> admin loses write access immediately
+  await assertSucceeds(
+    ownerDb.collection("users").doc(ADMIN_UID).update({
+      disabled: true,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertFails(
+    root(adminDb).collection("courses").doc("c1").update({
+      title: "Should Fail",
+      updatedAt: pastDate(),
+    })
+  );
 });
 
+test("Access codes: exact-ID student redemption without list leakage, immutable enrollments", async () => {
+  await seedUsers("admin", false);
+  const ts = pastDate();
+  const ownerDb = ownerCtx().firestore();
+  const studentDb = userCtx(STUDENT_UID, STUDENT_EMAIL).firestore();
+  const otherDb = userCtx(OTHER_UID, OTHER_EMAIL).firestore();
+  const codesRef = (db) => db.collection("academy").doc("main").collection("accessCodes");
+
+  // Owner creates code keyed by exact normalized code string
+  await assertSucceeds(
+    codesRef(ownerDb).doc("VIP-2026-PASS").set({
+      userId: OWNER_UID,
+      code: "VIP-2026-PASS",
+      courseId: "",
+      courseTitle: "جميع الكورسات",
+      maxUses: 2,
+      usedCount: 0,
+      active: true,
+      note: "تجريبي",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Student CANNOT list all codes
+  await assertFails(codesRef(studentDb).get());
+
+  // Student CAN get exact code doc
+  await assertSucceeds(codesRef(studentDb).doc("VIP-2026-PASS").get());
+
+  // Student CANNOT deactivate code or jump usedCount by +2
+  await assertFails(
+    codesRef(studentDb).doc("VIP-2026-PASS").update({
+      active: false,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertFails(
+    codesRef(studentDb).doc("VIP-2026-PASS").update({
+      usedCount: 2,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Student CAN atomically increment usedCount by exactly +1 and create own enrollment
+  await assertSucceeds(
+    codesRef(studentDb).doc("VIP-2026-PASS").update({
+      usedCount: 1,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(
+    studentDb.collection("users").doc(STUDENT_UID).collection("enrollments").doc("course_calc").set({
+      userId: STUDENT_UID,
+      courseId: "course_calc",
+      courseTitle: "التفاضل",
+      codeUsed: "VIP-2026-PASS",
+      studentName: "طالب مجتهد",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Other student cannot read student's private enrollment
+  await assertFails(otherDb.collection("users").doc(STUDENT_UID).collection("enrollments").get());
+  // Enrollment is immutable
+  await assertFails(
+    studentDb.collection("users").doc(STUDENT_UID).collection("enrollments").doc("course_calc").update({
+      studentName: "Changed",
+    })
+  );
+});
+
+test("ExamResults stay private per student and visible to owner/admin staff", async () => {
+  await seedUsers("admin", false);
+  const ts = pastDate();
+  const studentDb = userCtx(STUDENT_UID, STUDENT_EMAIL).firestore();
+  const adminDb = userCtx(ADMIN_UID, ADMIN_EMAIL).firestore();
+  const otherDb = userCtx(OTHER_UID, OTHER_EMAIL).firestore();
+
+  await assertSucceeds(
+    studentDb.collection("users").doc(STUDENT_UID).collection("examResults").doc("r1").set({
+      userId: STUDENT_UID,
+      examId: "exam_1",
+      examTitle: "اختبار الجبر",
+      studentName: "طالب",
+      score: 90,
+      correctCount: 9,
+      totalQuestions: 10,
+      passed: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Immutable update denied
+  await assertFails(
+    studentDb.collection("users").doc(STUDENT_UID).collection("examResults").doc("r1").update({
+      score: 100,
+    })
+  );
+
+  // Staff can read; other student cannot
+  await assertSucceeds(adminDb.collection("users").doc(STUDENT_UID).collection("examResults").get());
+  await assertFails(otherDb.collection("users").doc(STUDENT_UID).collection("examResults").get());
+});

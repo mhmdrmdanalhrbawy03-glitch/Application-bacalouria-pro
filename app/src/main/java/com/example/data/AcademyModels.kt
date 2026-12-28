@@ -6,11 +6,42 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
+object AppRoles {
+    const val OWNER_EMAIL = "mhmdrmdanalhrbawy03@gmail.com"
+    const val ROLE_OWNER = "owner"
+    const val ROLE_ADMIN = "admin"
+    const val ROLE_STUDENT = "student"
+
+    fun isOwnerEmail(email: String?): Boolean =
+        !email.isNullOrBlank() && email.trim().equals(OWNER_EMAIL, ignoreCase = true)
+
+    fun roleLabelAr(role: String): String = when (role) {
+        ROLE_OWNER -> "مالك المنصة"
+        ROLE_ADMIN -> "مشرف"
+        else -> "طالب"
+    }
+}
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
     data class Error(val message: String) : UiState<Nothing>
 }
+
+@Keep
+@IgnoreExtraProperties
+data class AppUser(
+    @DocumentId val id: String = "",
+    val uid: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val photoUrl: String = "",
+    val role: String = AppRoles.ROLE_STUDENT,
+    val disabled: Boolean = false,
+    @ServerTimestamp val lastSeenAt: Timestamp? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -41,7 +72,7 @@ data class Teacher(
     val bio: String = "",
     val experienceYears: Long = 0L,
     val rating: Double = 5.0,
-    val avatarColorHex: String = "#0D9488",
+    val avatarColorHex: String = "#0F9D8A",
     val imageKey: String = "math",
     val imageUrl: String = "",
     val imageData: String = "",
@@ -226,7 +257,7 @@ object AcademyPresets {
     )
 
     val galleryCategories = listOf("قاعات", "معامل", "فعاليات", "تكريم")
-    val teacherColors = listOf("#0F2B46", "#0D9488", "#D97706", "#1E5280", "#0F766E", "#B45309")
+    val teacherColors = listOf("#0B192C", "#0F9D8A", "#D99B26", "#1D4E89", "#0F766E", "#B45309")
     val defaultSubjects = listOf("الرياضيات", "الفيزياء", "الكيمياء", "البرمجة", "اللغة الإنجليزية", "اللغة العربية")
     val fileTypes = listOf("PDF", "DOCX", "PPT", "IMAGE", "ZIP", "OTHER")
 
@@ -238,4 +269,3 @@ object AcademyPresets {
         return "$cleanPrefix-$p1-$p2"
     }
 }
-

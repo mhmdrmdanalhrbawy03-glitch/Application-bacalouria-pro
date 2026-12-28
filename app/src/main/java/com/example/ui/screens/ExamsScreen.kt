@@ -82,7 +82,7 @@ fun ExamsScreen(
     activeExam: InteractiveExam?,
     onSelectExam: (InteractiveExam?) -> Unit,
     onSubmitResult: (ExamResult) -> Unit,
-    onAddFromDashboard: () -> Unit
+    onAddFromDashboard: (() -> Unit)? = null
 ) {
     if (activeExam != null) {
         BackHandler { onSelectExam(null) }
@@ -145,9 +145,13 @@ fun ExamsScreen(
             if (exams.isEmpty()) {
                 EmptyStateCard(
                     title = "لا توجد امتحانات تفاعلية بعد",
-                    description = "أنشئ امتحانات اختيار من متعدد بمؤقت وتصحيح فوري وشرح للإجابات من لوحة التحكم.",
+                    description = if (onAddFromDashboard != null) {
+                        "أنشئ امتحانات اختيار من متعدد بمؤقت وتصحيح فوري وشرح للإجابات من لوحة التحكم."
+                    } else {
+                        "ستظهر الامتحانات التفاعلية هنا فور إتاحتها من إدارة الأكاديمية."
+                    },
                     icon = Icons.Rounded.Quiz,
-                    actionLabel = "إنشاء امتحان من لوحة التحكم",
+                    actionLabel = if (onAddFromDashboard != null) "إنشاء امتحان من لوحة التحكم" else null,
                     onAction = onAddFromDashboard,
                     modifier = Modifier
                         .widthIn(max = 600.dp)

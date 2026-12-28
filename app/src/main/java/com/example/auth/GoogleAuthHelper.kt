@@ -5,20 +5,20 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,11 +29,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -45,7 +47,6 @@ import androidx.credentials.exceptions.GetCredentialProviderConfigurationExcepti
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -57,13 +58,13 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+private const val SIGN_IN_TIMEOUT_MS = 45_000L
 
 private tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -107,29 +108,27 @@ private fun mapCredentialErrorToArabic(e: GetCredentialException): String {
 
     return when {
         e is GetCredentialProviderConfigurationException ->
-            "خدمات Google Play غير مهيأة أو تحتاج إلى تحديث على هذا الجهاز."
+            "خدمات Google Play غير مهيأة أو تحتاج إلى تحديث."
         e is GetCredentialUnsupportedException ->
-            "هذا الجهاز أو المحاكي لا يدعم نافذة تسجيل الدخول من Google (Credential Manager)."
+            "الجهاز أو المحاكي لا يدعم Credential Manager."
         e is NoCredentialException ->
-            "لا يوجد حساب Google مسجّل على هذا الجهاز حالياً. أضف حساب Google من الإعدادات ثم أعد المحاولة."
+            "لا يوجد حساب Google مسجّل على الجهاز حالياً. أضف حساباً ثم حاول مجدداً."
         lowerMsg.contains("10:") || lowerMsg.contains("developer_error") || lowerMsg.contains("reauth") ->
-            "خطأ في مطابقة إعدادات التطبيق (SHA-1 / اسم الحزمة) مع Firebase. رمز التشخيص: 10"
+            "خطأ مطابقة بصمة التطبيق (SHA-1) مع Firebase. رمز: 10"
         lowerMsg.contains("16:") || lowerMsg.contains("cannot find a matching credential") ->
-            "لم يتم العثور على حساب Google مطابق على الجهاز. تأكد من تسجيل الدخول بحساب Google أولاً."
+            "لم يتم العثور على حساب Google مطابق على الجهاز."
         lowerMsg.contains("28444") || lowerMsg.contains("developer console") ->
-            "إعدادات OAuth في Google Cloud غير مكتملة لهذا التطبيق. رمز التشخيص: 28444"
+            "إعدادات OAuth غير مكتملة. رمز: 28444"
         lowerMsg.contains("network") || lowerMsg.contains("timeout") || lowerMsg.contains("connection") ->
-            "تعذّر الاتصال بخوادم Google. تحقق من اتصال الإنترنت وحاول مرة أخرى."
-        e is GetCredentialCustomException -> {
-            Log.e("Auth", "Custom credential error type=${e.type}, msg=$msg", e)
-            "تعذّر إكمال تسجيل الدخول (${e.type.substringAfterLast('.')})."
-        }
+            "تحقق من اتصال الإنترنت ثم أعد المحاولة."
+        e is GetCredentialCustomException ->
+            "تعذّر إكمال الدخول (${e.type.substringAfterLast('.')})."
         type.contains("interrupted") ->
-            "تمت مقاطعة عملية تسجيل الدخول. اضغط مرة أخرى للمحاولة."
+            "تمت مقاطعة عملية الدخول. حاول مرة أخرى."
         else -> {
             val detail = msg.takeIf { it.isNotBlank() } ?: e.localizedMessage.orEmpty()
-            if (detail.isNotBlank()) "تعذّر تسجيل الدخول: $detail"
-            else "تعذّر تسجيل الدخول عبر Google. حاول مرة أخرى."
+            if (detail.isNotBlank()) "تعذّر الدخول: $detail"
+            else "تعذّر تسجيل الدخول عبر Google."
         }
     }
 }
@@ -138,75 +137,15 @@ private fun mapFirebaseAuthErrorToArabic(e: FirebaseAuthException): String = whe
     "ERROR_OPERATION_NOT_ALLOWED" ->
         "تسجيل الدخول عبر Google غير مفعّل في مشروع Firebase."
     "ERROR_INVALID_CREDENTIAL", "ERROR_INVALID_ID_TOKEN" ->
-        "رمز التحقق من Google غير صالح أو منتهي الصلاحية. حاول مرة أخرى."
+        "رمز التحقق غير صالح أو منتهي الصلاحية. حاول مرة أخرى."
     "ERROR_NETWORK_REQUEST_FAILED" ->
-        "فشل الاتصال بخوادم المصادقة. تحقق من اتصال الإنترنت."
+        "تعذّر الاتصال بخوادم المصادقة. تحقق من الإنترنت."
     "ERROR_USER_DISABLED" ->
-        "تم تعطيل هذا الحساب من قِبل إدارة النظام."
+        "تم تعطيل هذا الحساب."
     "ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL" ->
         "هذا البريد مسجّل بطريقة دخول مختلفة."
     else ->
-        "فشل التحقق في Firebase (${e.errorCode}). حاول مرة أخرى."
-}
-
-fun attemptAutoSignIn(
-    context: Context,
-    credentialManager: CredentialManager?,
-    onAuthSuccess: () -> Unit,
-    onUnauthenticated: () -> Unit,
-    scope: CoroutineScope
-): Job? {
-    val auth = safeGetFirebaseAuth(context) ?: run {
-        onUnauthenticated()
-        return null
-    }
-    if (auth.currentUser != null) {
-        onAuthSuccess()
-        return null
-    }
-    val manager = credentialManager ?: run {
-        onUnauthenticated()
-        return null
-    }
-    val activity = context.findActivity() ?: run {
-        onUnauthenticated()
-        return null
-    }
-    val clientId = readGoogleWebClientId(context) ?: run {
-        onUnauthenticated()
-        return null
-    }
-    val googleIdOption = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(true)
-        .setServerClientId(clientId)
-        .setAutoSelectEnabled(true)
-        .build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(googleIdOption)
-        .build()
-
-    return scope.launch {
-        try {
-            val cred = manager.getCredential(activity, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
-            } else {
-                onUnauthenticated()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: NoCredentialException) {
-            onUnauthenticated()
-        } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Silent auto sign-in cancelled: ${e.message}")
-            onUnauthenticated()
-        } catch (e: Exception) {
-            Log.w("Auth", "Silent auto sign-in skipped: ${e.message}")
-            onUnauthenticated()
-        }
-    }
+        "فشل التحقق (${e.errorCode})."
 }
 
 fun onGoogleSignInClicked(
@@ -215,25 +154,25 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    previousJob: Job? = null,
     onAuthCancelled: () -> Unit = {}
 ) {
     val auth = safeGetFirebaseAuth(context) ?: run {
-        onAuthError("تعذّر تهيئة Firebase في هذه النسخة. تأكد من ملف google-services.json.")
+        onAuthError("تعذّر تهيئة Firebase. تأكد من ملف google-services.json.")
         return
     }
     val manager = credentialManager ?: safeCreateCredentialManager(context) ?: run {
-        onAuthError("خدمات Google Play / Credential Manager غير متاحة على هذا الجهاز.")
+        onAuthError("خدمات Google Play غير متاحة على هذا الجهاز.")
         return
     }
     val activity = context.findActivity() ?: run {
-        onAuthError("تعذّر فتح نافذة تسجيل الدخول من السياق الحالي.")
+        onAuthError("تعذّر فتح نافذة تسجيل الدخول.")
         return
     }
     val clientId = readGoogleWebClientId(context) ?: run {
-        onAuthError("إعدادات Google Sign-In غير مكتملة (default_web_client_id).")
+        onAuthError("إعدادات Google Sign-In غير مكتملة.")
         return
     }
+
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
@@ -241,22 +180,23 @@ fun onGoogleSignInClicked(
 
     scope.launch {
         try {
-            // Avoid overlapping silent auto-login and interactive getCredential calls on API 34+
-            if (previousJob != null && previousJob.isActive) {
-                withTimeoutOrNull(500L) {
-                    previousJob.cancelAndJoin()
-                }
+            val response = withTimeoutOrNull(SIGN_IN_TIMEOUT_MS) {
+                manager.getCredential(activity, request)
             }
-            val cred = manager.getCredential(activity, request).credential
+            if (response == null) {
+                onAuthError("انتهت مهلة انتظار نافذة Google. تأكد من الإنترنت وتحديث خدمات Google Play ثم أعد المحاولة.")
+                return@launch
+            }
+            val cred = response.credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
-                onAuthError("نوع بيانات الاعتماد المُعاد من الجهاز غير مدعوم.")
+                onAuthError("نوع بيانات الاعتماد غير مدعوم.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}")
             onAuthCancelled()
         } catch (e: GetCredentialException) {
             Log.e("Auth", "Credential Manager error type=${e.type}: ${e.errorMessage}", e)
@@ -282,7 +222,9 @@ fun signOutUser(
     scope.launch {
         withContext(NonCancellable) {
             try {
-                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
+                withTimeoutOrNull(3_000L) {
+                    credentialManager?.clearCredentialState(ClearCredentialStateRequest())
+                }
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
@@ -299,7 +241,6 @@ fun GoogleSignInButton(
     onAuthError: (String) -> Unit,
     modifier: Modifier = Modifier,
     credentialManager: CredentialManager? = null,
-    getPreviousJob: () -> Job? = { null },
     onBeforeSignIn: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -311,7 +252,7 @@ fun GoogleSignInButton(
 
     Button(
         onClick = {
-            val prevJob = getPreviousJob()
+            if (isLoading) return@Button
             onBeforeSignIn()
             isLoading = true
             onGoogleSignInClicked(
@@ -326,34 +267,34 @@ fun GoogleSignInButton(
                     onAuthError(message)
                 },
                 scope = scope,
-                previousJob = prevJob,
                 onAuthCancelled = { isLoading = false }
             )
         },
         enabled = !isLoading,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.White,
-            contentColor = Color(0xFF0F2B46),
-            disabledContainerColor = Color.White.copy(alpha = 0.7f),
-            disabledContentColor = Color(0xFF0F2B46).copy(alpha = 0.6f)
+            contentColor = Color(0xFF0A1628),
+            disabledContainerColor = Color.White.copy(alpha = 0.85f),
+            disabledContentColor = Color(0xFF0A1628).copy(alpha = 0.7f)
         ),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(58.dp)
             .testTag("google_sign_in_button")
     ) {
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = Color(0xFF0F2B46),
+                color = Color(0xFF0F9D8A),
                 strokeWidth = 2.5.dp
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "جاري تسجيل الدخول...",
-                style = MaterialTheme.typography.labelLarge,
+                text = "جاري التحقق من الحساب...",
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
         } else {
@@ -361,15 +302,24 @@ fun GoogleSignInButton(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.AccountCircle,
-                    contentDescription = "حساب Google",
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF1F5F9)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "G",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF1D4E89)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = "تسجيل الدخول بحساب Google",
-                    style = MaterialTheme.typography.labelLarge,
+                    text = "المتابعة بحساب Google",
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
             }

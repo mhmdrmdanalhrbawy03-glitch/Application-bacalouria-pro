@@ -85,7 +85,7 @@ fun CoursesAndVideosScreen(
     onOpenVideo: (VideoLesson) -> Unit,
     onOpenMaterial: (StudyMaterial) -> Unit,
     onRedeemCourse: (Course) -> Unit,
-    onAddFromDashboard: () -> Unit
+    onAddFromDashboard: (() -> Unit)? = null
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Courses, 1 = Videos, 2 = Files
     var selectedFilter by remember { mutableStateOf("الكل") }
@@ -178,9 +178,13 @@ fun CoursesAndVideosScreen(
             if (filteredCourses.isEmpty()) {
                 EmptyStateCard(
                     title = "لا توجد كورسات مطابقة",
-                    description = "أضف كورسات مجانية أو مدفوعة بنظام الأكواد من لوحة التحكم لتظهر للطلاب هنا.",
+                    description = if (onAddFromDashboard != null) {
+                        "أضف كورسات مجانية أو مدفوعة بنظام الأكواد من لوحة التحكم لتظهر للطلاب هنا."
+                    } else {
+                        "سيتم إضافة الكورسات قريبًا من قِبل إدارة الأكاديمية."
+                    },
                     icon = Icons.Rounded.AutoStories,
-                    actionLabel = "الانتقال للوحة التحكم",
+                    actionLabel = if (onAddFromDashboard != null) "الانتقال للوحة التحكم" else null,
                     onAction = onAddFromDashboard,
                     modifier = Modifier
                         .widthIn(max = 600.dp)
@@ -344,9 +348,13 @@ fun CoursesAndVideosScreen(
             if (videos.isEmpty()) {
                 EmptyStateCard(
                     title = "مكتبة الفيديو فارغة",
-                    description = "أضف روابط فيديوهات الشرح والمراجعات (YouTube أو Vimeo أو MP4) من لوحة التحكم.",
+                    description = if (onAddFromDashboard != null) {
+                        "أضف روابط فيديوهات الشرح والمراجعات (YouTube أو Vimeo أو MP4) من لوحة التحكم."
+                    } else {
+                        "سيتم نشر فيديوهات الشرح والمراجعات هنا قريبًا."
+                    },
                     icon = Icons.Rounded.PlayCircle,
-                    actionLabel = "إضافة فيديو من لوحة التحكم",
+                    actionLabel = if (onAddFromDashboard != null) "إضافة فيديو من لوحة التحكم" else null,
                     onAction = onAddFromDashboard,
                     modifier = Modifier
                         .widthIn(max = 600.dp)
@@ -462,9 +470,13 @@ fun CoursesAndVideosScreen(
             if (materials.isEmpty()) {
                 EmptyStateCard(
                     title = "مكتبة الملفات والملازم فارغة",
-                    description = "أضف مذكرات PDF، عروض PPT، ملخصات أو خرائط ذهنية من لوحة الإدارة ليتمكن الطلاب من تصفحها وتنزيلها داخل التطبيق.",
+                    description = if (onAddFromDashboard != null) {
+                        "أضف مذكرات PDF، عروض PPT، ملخصات أو خرائط ذهنية من لوحة الإدارة ليتمكن الطلاب من تصفحها وتنزيلها داخل التطبيق."
+                    } else {
+                        "ستتوفر المذكرات والملخصات هنا فور رفعها من إدارة الأكاديمية."
+                    },
                     icon = Icons.Rounded.Description,
-                    actionLabel = "إضافة ملف من لوحة التحكم",
+                    actionLabel = if (onAddFromDashboard != null) "إضافة ملف من لوحة التحكم" else null,
                     onAction = onAddFromDashboard,
                     modifier = Modifier
                         .widthIn(max = 600.dp)
