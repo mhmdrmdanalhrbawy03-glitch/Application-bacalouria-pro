@@ -27,7 +27,17 @@ jobs:
           cache: "gradle"
 
       - name: Ensure Gradle wrapper is executable
-        run: chmod +x gradlew
+        run: |
+          if [ ! -f gradlew ]; then
+            echo "::notice::gradlew is not in the repository; generating the wrapper for Gradle 9.3.1"
+            tmp="$(mktemp -d)"
+            ( cd "$tmp" && gradle wrapper --gradle-version 9.3.1 --distribution-type bin --no-daemon )
+            cp "$tmp/gradlew" "$tmp/gradlew.bat" .
+            mkdir -p gradle/wrapper
+            cp "$tmp/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/
+          fi
+          chmod +x gradlew
+          ./gradlew --version
 
       - name: Run local JVM unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
