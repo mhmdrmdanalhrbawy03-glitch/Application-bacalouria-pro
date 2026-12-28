@@ -212,7 +212,7 @@ fun TeachersAndGalleryScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(3.dp))
                                                 Text(
-                                                    text = String.format("%.1f", teacher.rating),
+                                                    text = String.format(java.util.Locale.US, "%.1f", teacher.rating),
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Bold
                                                 )

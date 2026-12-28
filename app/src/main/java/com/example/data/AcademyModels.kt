@@ -175,6 +175,42 @@ data class CourseEnrollment(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class StudyMaterial(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val description: String = "",
+    val subject: String = "",
+    val courseId: String = "",
+    val courseTitle: String = "",
+    val teacherName: String = "",
+    val fileUrl: String = "",
+    val fileType: String = "PDF",
+    val sizeLabel: String = "",
+    val pagesCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AppUpdateConfig(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val latestVersionCode: Long = 1L,
+    val minRequiredVersionCode: Long = 1L,
+    val latestVersionName: String = "1.0",
+    val title: String = "تحديث جديد متاح الآن",
+    val releaseNotes: String = "",
+    val apkUrl: String = "",
+    val fileSizeLabel: String = "",
+    val mandatory: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
 data class ImagePreset(
     val key: String,
     val labelAr: String
@@ -192,6 +228,7 @@ object AcademyPresets {
     val galleryCategories = listOf("قاعات", "معامل", "فعاليات", "تكريم")
     val teacherColors = listOf("#0F2B46", "#0D9488", "#D97706", "#1E5280", "#0F766E", "#B45309")
     val defaultSubjects = listOf("الرياضيات", "الفيزياء", "الكيمياء", "البرمجة", "اللغة الإنجليزية", "اللغة العربية")
+    val fileTypes = listOf("PDF", "DOCX", "PPT", "IMAGE", "ZIP", "OTHER")
 
     fun generateVoucherCode(prefix: String = "MNR"): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -201,3 +238,4 @@ object AcademyPresets {
         return "$cleanPrefix-$p1-$p2"
     }
 }
+

@@ -317,7 +317,7 @@ fun AnimatedAvailableTeachersHeader(
                                     )
                                     Spacer(modifier = Modifier.width(2.dp))
                                     Text(
-                                        text = String.format("%.1f", teacher.rating),
+                                        text = String.format(java.util.Locale.US, "%.1f", teacher.rating),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -572,7 +572,7 @@ fun TeacherQuickSheet(
                     ) {
                         Icon(Icons.Rounded.Star, contentDescription = null, tint = Amber500, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(3.dp))
-                        Text(String.format("%.1f", teacher.rating), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(String.format(java.util.Locale.US, "%.1f", teacher.rating), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
                 }
                 Surface(

@@ -54,14 +54,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.AcademyPresets
 import com.example.data.AcademyProfile
 import com.example.data.AccessCode
+import com.example.data.AppUpdateConfig
 import com.example.data.Course
 import com.example.data.ExamQuestion
 import com.example.data.GalleryPhoto
 import com.example.data.ImageUtils
 import com.example.data.InteractiveExam
+import com.example.data.StudyMaterial
 import com.example.data.Teacher
 import com.example.data.VideoLesson
 import com.example.ui.components.ImagePickerField
@@ -1068,4 +1071,259 @@ fun AccessCodeEditorSheet(
         )
     }
 }
+
+@Composable
+fun MaterialEditorSheet(
+    existing: StudyMaterial?,
+    courses: List<Course>,
+    onSave: (StudyMaterial) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var title by remember { mutableStateOf(existing?.title.orEmpty()) }
+    var description by remember { mutableStateOf(existing?.description.orEmpty()) }
+    var subject by remember { mutableStateOf(existing?.subject ?: "الرياضيات") }
+    var courseId by remember { mutableStateOf(existing?.courseId.orEmpty()) }
+    var courseTitle by remember { mutableStateOf(existing?.courseTitle.orEmpty()) }
+    var teacherName by remember { mutableStateOf(existing?.teacherName.orEmpty()) }
+    var fileUrl by remember { mutableStateOf(existing?.fileUrl.orEmpty()) }
+    var fileType by remember { mutableStateOf(existing?.fileType ?: "PDF") }
+    var sizeLabel by remember { mutableStateOf(existing?.sizeLabel.orEmpty()) }
+    var pagesCountText by remember { mutableStateOf((existing?.pagesCount ?: 0L).toString()) }
+
+    EditorSheetScaffold(
+        title = if (existing == null) "إضافة ملف / ملزمة جديدة" else "تعديل بيانات الملف",
+        saveEnabled = title.trim().isNotEmpty() && fileUrl.trim().isNotEmpty(),
+        onSave = {
+            onSave(
+                StudyMaterial(
+                    id = existing?.id.orEmpty(),
+                    title = title.trim(),
+                    description = description.trim(),
+                    subject = subject.trim(),
+                    courseId = courseId,
+                    courseTitle = courseTitle.trim(),
+                    teacherName = teacherName.trim(),
+                    fileUrl = fileUrl.trim(),
+                    fileType = fileType,
+                    sizeLabel = sizeLabel.trim(),
+                    pagesCount = pagesCountText.toLongOrNull()?.coerceIn(0L, 5000L) ?: 0L
+                )
+            )
+            onDismiss()
+        },
+        onDismiss = onDismiss
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("اسم الملف / الملزمة *") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = fileUrl,
+            onValueChange = { fileUrl = it },
+            label = { Text("رابط الملف المباشر (HTTPS) *") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text("نوع الملف", style = MaterialTheme.typography.labelLarge)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(AcademyPresets.fileTypes) { type ->
+                FilterChip(
+                    selected = fileType == type,
+                    onClick = { fileType = type },
+                    label = { Text(type) }
+                )
+            }
+        }
+        if (courses.isNotEmpty()) {
+            Text("ربط بكورس (اختياري — يُقفل تلقائياً إذا كان الكورس بكود)", style = MaterialTheme.typography.labelLarge)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = courseId.isBlank(),
+                        onClick = {
+                            courseId = ""
+                            courseTitle = ""
+                        },
+                        label = { Text("ملف عام مجاني") }
+                    )
+                }
+                items(courses, key = { it.id }) { c ->
+                    FilterChip(
+                        selected = courseId == c.id,
+                        onClick = {
+                            courseId = c.id
+                            courseTitle = c.title
+                            subject = c.subject
+                            if (teacherName.isBlank()) teacherName = c.teacherName
+                        },
+                        label = { Text(c.title) }
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = sizeLabel,
+                onValueChange = { sizeLabel = it },
+                label = { Text("الحجم (مثال 2.4 MB)") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = pagesCountText,
+                onValueChange = { pagesCountText = it.filter(Char::isDigit) },
+                label = { Text("عدد الصفحات") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = { Text("وصف مختصر للمحتوى") },
+            minLines = 2,
+            maxLines = 3,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+fun AppUpdateEditorSheet(
+    existing: AppUpdateConfig?,
+    onSave: (AppUpdateConfig, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var latestCodeText by remember { mutableStateOf((existing?.latestVersionCode ?: BuildConfig.VERSION_CODE.toLong()).toString()) }
+    var minRequiredCodeText by remember { mutableStateOf((existing?.minRequiredVersionCode ?: BuildConfig.VERSION_CODE.toLong()).toString()) }
+    var latestVersionName by remember { mutableStateOf(existing?.latestVersionName ?: BuildConfig.VERSION_NAME) }
+    var title by remember { mutableStateOf(existing?.title ?: "تحديث إجباري جديد") }
+    var releaseNotes by remember { mutableStateOf(existing?.releaseNotes.orEmpty()) }
+    var apkUrl by remember { mutableStateOf(existing?.apkUrl.orEmpty()) }
+    var fileSizeLabel by remember { mutableStateOf(existing?.fileSizeLabel.orEmpty()) }
+    var mandatory by remember { mutableStateOf(existing?.mandatory ?: false) }
+
+    val latestCode = latestCodeText.toLongOrNull()?.coerceAtLeast(1L) ?: 1L
+    val minCode = minRequiredCodeText.toLongOrNull()?.coerceIn(1L, latestCode) ?: 1L
+
+    EditorSheetScaffold(
+        title = "إدارة التحديث الإجباري داخل التطبيق",
+        saveEnabled = latestVersionName.trim().isNotEmpty(),
+        onSave = {
+            onSave(
+                AppUpdateConfig(
+                    id = "config",
+                    latestVersionCode = latestCode,
+                    minRequiredVersionCode = minCode,
+                    latestVersionName = latestVersionName.trim(),
+                    title = title.trim(),
+                    releaseNotes = releaseNotes.trim(),
+                    apkUrl = apkUrl.trim(),
+                    fileSizeLabel = fileSizeLabel.trim(),
+                    mandatory = mandatory
+                ),
+                existing != null
+            )
+            onDismiss()
+        },
+        onDismiss = onDismiss
+    ) {
+        Text(
+            text = "الإصدار الحالي لهذا البناء: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            fontWeight = FontWeight.Bold
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = latestCodeText,
+                onValueChange = { latestCodeText = it.filter(Char::isDigit) },
+                label = { Text("أحدث رقم بناء") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = minRequiredCodeText,
+                onValueChange = { minRequiredCodeText = it.filter(Char::isDigit) },
+                label = { Text("الحد الأدنى الإجباري") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = latestVersionName,
+                onValueChange = { latestVersionName = it },
+                label = { Text("اسم الإصدار (2.0.0)") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = fileSizeLabel,
+                onValueChange = { fileSizeLabel = it },
+                label = { Text("الحجم (22 MB)") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = apkUrl,
+            onValueChange = { apkUrl = it },
+            label = { Text("رابط تنزيل APK المباشر (GitHub Release HTTPS)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("عنوان رسالة التحديث") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = releaseNotes,
+            onValueChange = { releaseNotes = it },
+            label = { Text("تفاصيل المميزات الجديدة") },
+            minLines = 2,
+            maxLines = 4,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("تفعيل التحديث الإجباري الصارم", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "يمنع أي مستخدم أقل من «الحد الأدنى» من دخول التطبيق قبل التحديث",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = mandatory, onCheckedChange = { mandatory = it })
+        }
+    }
+}
+
 

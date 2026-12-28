@@ -3,12 +3,17 @@ name: Android CI Build & Test
 on:
   push:
     branches: [ "main", "master" ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -19,36 +24,66 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: "17"
+          java-version: "21"
           distribution: "temurin"
-          cache: "gradle"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses & install required tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" || true
+          sdkmanager "platforms;android-37" || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Restore debug.keystore for debugConfig signing
+        run: |
+          if [ -f debug.keystore ]; then
+            echo "debug.keystore already present"
+          elif [ -s debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Restored debug.keystore from debug.keystore.base64"
+          else
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated fallback debug.keystore"
+          fi
 
       - name: Ensure Gradle wrapper is executable
-        run: |
-          if [ ! -f gradlew ]; then
-            echo "::notice::gradlew is not in the repository; generating the wrapper for Gradle 9.3.1"
-            tmp="$(mktemp -d)"
-            ( cd "$tmp" && gradle wrapper --gradle-version 9.3.1 --distribution-type bin --no-daemon )
-            cp "$tmp/gradlew" "$tmp/gradlew.bat" .
-            mkdir -p gradle/wrapper
-            cp "$tmp/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/
-          fi
-          chmod +x gradlew
-          ./gradlew --version
+        run: chmod +x gradlew
 
       - name: Run local JVM unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --stacktrace --no-daemon
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: academy-debug-apk
+          name: manar-academy-debug-apk
           path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: warn
-          retention-days: 14
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK to GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/build/outputs/apk/debug/*.apk
+          generate_release_notes: true

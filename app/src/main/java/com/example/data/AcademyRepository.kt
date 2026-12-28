@@ -159,6 +159,32 @@ class AcademyRepository(
         )
     }
 
+    fun observeStudyMaterials(userId: String): Flow<List<StudyMaterial>> = flow {
+        val path = "users/$userId/materials"
+        emitAll(
+            userRoot(userId).collection("materials")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(StudyMaterial::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logStreamErrors(userId, path)
+        )
+    }
+
+    fun observeAppUpdateConfig(userId: String): Flow<AppUpdateConfig?> = flow {
+        val path = "users/$userId/appUpdates/config"
+        emitAll(
+            userRoot(userId).collection("appUpdates").document("config")
+                .snapshots()
+                .map { snap ->
+                    if (!snap.exists()) null
+                    else snap.toObject(AppUpdateConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logStreamErrors(userId, path)
+        )
+    }
+
     // --- Academy Profile CRUD ---
     suspend fun saveAcademyProfile(
         profile: AcademyProfile,
@@ -664,6 +690,87 @@ class AcademyRepository(
         }
     }
 
+    // --- Study Materials (Files / PDFs) CRUD ---
+    suspend fun saveStudyMaterial(material: StudyMaterial): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/materials"
+        return try {
+            val uid = requireUserId()
+            val title = material.title.trim()
+            val url = material.fileUrl.trim()
+            require(title.isNotEmpty() && title.length <= 120) { "يرجى إدخال عنوان الملف." }
+            require(url.isNotEmpty() && url.length <= 500) { "يرجى إدخال رابط الملف." }
+            val safeUrl = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+            val col = userRoot(uid).collection("materials")
+            val isUpdate = material.id.isNotBlank()
+            val ref = if (isUpdate) col.document(material.id) else col.document()
+            docPath = ref.path
+            val baseFields = mapOf<String, Any>(
+                "title" to title,
+                "description" to material.description.trim().take(400),
+                "subject" to material.subject.trim().take(60),
+                "courseId" to material.courseId.take(128),
+                "courseTitle" to material.courseTitle.trim().take(100),
+                "teacherName" to material.teacherName.trim().take(80),
+                "fileUrl" to safeUrl.take(500),
+                "fileType" to material.fileType.trim().uppercase().ifBlank { "PDF" }.take(16),
+                "sizeLabel" to material.sizeLabel.trim().take(30),
+                "pagesCount" to material.pagesCount.coerceIn(0L, 5000L),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (isUpdate) {
+                ref.update(baseFields).await()
+            } else {
+                ref.set(baseFields + mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp())).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (material.id.isNotBlank()) OperationType.UPDATE else OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteStudyMaterial(materialId: String): Result<Unit> = deleteDocument("materials", materialId)
+
+    // --- Mandatory In-App Update Configuration ---
+    suspend fun saveAppUpdateConfig(
+        config: AppUpdateConfig,
+        existsInCloud: Boolean
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/appUpdates/config"
+        return try {
+            val uid = requireUserId()
+            val latest = config.latestVersionCode.coerceIn(1L, 1_000_000L)
+            val minReq = config.minRequiredVersionCode.coerceIn(1L, latest)
+            val versionName = config.latestVersionName.trim().ifBlank { "$latest.0" }.take(40)
+            val ref = userRoot(uid).collection("appUpdates").document("config")
+            docPath = ref.path
+            val baseFields = mapOf<String, Any>(
+                "latestVersionCode" to latest,
+                "minRequiredVersionCode" to minReq,
+                "latestVersionName" to versionName,
+                "title" to config.title.trim().ifBlank { "تحديث جديد متاح" }.take(120),
+                "releaseNotes" to config.releaseNotes.trim().take(1000),
+                "apkUrl" to config.apkUrl.trim().take(500),
+                "fileSizeLabel" to config.fileSizeLabel.trim().take(30),
+                "mandatory" to config.mandatory,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existsInCloud) {
+                ref.update(baseFields).await()
+            } else {
+                ref.set(baseFields + mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp())).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (existsInCloud) OperationType.UPDATE else OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
     private suspend fun deleteDocument(collection: String, docId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collection/$docId"
         return try {
@@ -898,7 +1005,7 @@ class AcademyRepository(
                     "userId" to uid,
                     "title" to "مراجعة شاملة على النهايات",
                     "description" to "حل أهم 15 فكرة امتحانية في درس النهايات والاتصال.",
-                    "videoUrl" to "https://www.youtube.com/results?search_query=شرح+النهايات+رياضيات",
+                    "videoUrl" to "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
                     "courseId" to c1.id,
                     "courseTitle" to "إتقان التفاضل والتكامل",
                     "teacherName" to "أ. كريم عبد الرحمن",
@@ -914,7 +1021,7 @@ class AcademyRepository(
                     "userId" to uid,
                     "title" to "مخطط الهيدروكربونات التفاعلي",
                     "description" to "شرح سريع وواضح للألكانات والألكينات والألكاينات.",
-                    "videoUrl" to "https://www.youtube.com/results?search_query=شرح+الكيمياء+العضوية",
+                    "videoUrl" to "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
                     "courseId" to c2.id,
                     "courseTitle" to "أسرار الكيمياء العضوية",
                     "teacherName" to "د. سلمى المنصور",
@@ -930,12 +1037,86 @@ class AcademyRepository(
                     "userId" to uid,
                     "title" to "مقدمة إلى الخوارزميات",
                     "description" to "كيف تفكر كمبرمج وتحل أي مسألة برمجية بسلاسة.",
-                    "videoUrl" to "https://www.youtube.com/results?search_query=مقدمة+في+البرمجة",
+                    "videoUrl" to "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
                     "courseId" to c3.id,
                     "courseTitle" to "أساسيات البرمجة الحديثة",
                     "teacherName" to "م. عمر طارق",
                     "durationText" to "19:05",
                     "imageKey" to "tech",
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+
+            // Starter study materials (PDFs & sheets)
+            batch.set(
+                root.collection("materials").document("mat_calc_pdf"),
+                mapOf(
+                    "userId" to uid,
+                    "title" to "ملزمة قوانين التفاضل والتكامل PDF",
+                    "description" to "ملخص شامل لجميع القواعد والأمثلة المحلولة قبل الامتحان.",
+                    "subject" to "الرياضيات",
+                    "courseId" to c1.id,
+                    "courseTitle" to "إتقان التفاضل والتكامل",
+                    "teacherName" to "أ. كريم عبد الرحمن",
+                    "fileUrl" to "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+                    "fileType" to "PDF",
+                    "sizeLabel" to "1.2 MB",
+                    "pagesCount" to 24L,
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+            batch.set(
+                root.collection("materials").document("mat_chem_pdf"),
+                mapOf(
+                    "userId" to uid,
+                    "title" to "خريطة تفاعلات الكيمياء العضوية",
+                    "description" to "ملف مصور يربط جميع المعادلات والتحويلات العضوية بسهولة.",
+                    "subject" to "الكيمياء",
+                    "courseId" to c2.id,
+                    "courseTitle" to "أسرار الكيمياء العضوية",
+                    "teacherName" to "د. سلمى المنصور",
+                    "fileUrl" to "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+                    "fileType" to "PDF",
+                    "sizeLabel" to "2.1 MB",
+                    "pagesCount" to 16L,
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+            batch.set(
+                root.collection("materials").document("mat_code_pdf"),
+                mapOf(
+                    "userId" to uid,
+                    "title" to "دليل الخوارزميات وبداية البرمجة",
+                    "description" to "مذكرة مجانية للمبتدئين بها تمارين عملية وحلول نموذجية.",
+                    "subject" to "البرمجة",
+                    "courseId" to c3.id,
+                    "courseTitle" to "أساسيات البرمجة الحديثة",
+                    "teacherName" to "م. عمر طارق",
+                    "fileUrl" to "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+                    "fileType" to "PDF",
+                    "sizeLabel" to "1.8 MB",
+                    "pagesCount" to 32L,
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+
+            // Default in-app update configuration (not locked initially)
+            batch.set(
+                root.collection("appUpdates").document("config"),
+                mapOf(
+                    "userId" to uid,
+                    "latestVersionCode" to 1L,
+                    "minRequiredVersionCode" to 1L,
+                    "latestVersionName" to "1.0",
+                    "title" to "أحدث إصدار من التطبيق",
+                    "releaseNotes" to "يمكنك رفع رقم الإصدار الأدنى وإضافة رابط ملف APK من GitHub Releases لإجبار جميع المستخدمين على التحديث داخل التطبيق.",
+                    "apkUrl" to "",
+                    "fileSizeLabel" to "",
+                    "mandatory" to false,
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )

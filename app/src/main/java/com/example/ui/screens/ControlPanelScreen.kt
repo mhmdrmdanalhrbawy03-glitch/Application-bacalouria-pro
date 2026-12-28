@@ -27,12 +27,15 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,13 +63,16 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.AcademyProfile
 import com.example.data.AccessCode
+import com.example.data.AppUpdateConfig
 import com.example.data.Course
 import com.example.data.CourseEnrollment
 import com.example.data.ExamResult
 import com.example.data.GalleryPhoto
 import com.example.data.InteractiveExam
+import com.example.data.StudyMaterial
 import com.example.data.Teacher
 import com.example.data.VideoLesson
 import com.example.ui.components.AcademyMediaImage
@@ -85,6 +91,7 @@ private sealed interface DeleteTarget {
     data class PhotoItem(val id: String, override val label: String) : DeleteTarget
     data class ExamItem(val id: String, override val label: String) : DeleteTarget
     data class CodeItem(val id: String, override val label: String) : DeleteTarget
+    data class MaterialItem(val id: String, override val label: String) : DeleteTarget
 }
 
 @Composable
@@ -93,11 +100,13 @@ fun ControlPanelScreen(
     teachers: List<Teacher>,
     courses: List<Course>,
     videos: List<VideoLesson>,
+    materials: List<StudyMaterial>,
     gallery: List<GalleryPhoto>,
     exams: List<InteractiveExam>,
     results: List<ExamResult>,
     accessCodes: List<AccessCode>,
     enrollments: List<CourseEnrollment>,
+    appUpdateConfig: AppUpdateConfig?,
     userEmail: String?,
     onEditProfile: () -> Unit,
     onQuickRename: () -> Unit,
@@ -108,6 +117,8 @@ fun ControlPanelScreen(
     onDeleteCourse: (String) -> Unit,
     onAddOrEditVideo: (VideoLesson?) -> Unit,
     onDeleteVideo: (String) -> Unit,
+    onAddOrEditMaterial: (StudyMaterial?) -> Unit,
+    onDeleteMaterial: (String) -> Unit,
     onAddOrEditPhoto: (GalleryPhoto?) -> Unit,
     onDeletePhoto: (String) -> Unit,
     onAddOrEditExam: (InteractiveExam?) -> Unit,
@@ -116,11 +127,13 @@ fun ControlPanelScreen(
     onGenerateBatchCodes: () -> Unit,
     onToggleCodeActive: (String, Boolean) -> Unit,
     onDeleteAccessCode: (String) -> Unit,
+    onEditAppUpdate: () -> Unit,
+    onPreviewMandatoryUpdate: () -> Unit,
     onCopyMessage: (String) -> Unit,
     onSeedStarter: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    var section by remember { mutableIntStateOf(0) } // 0=Codes, 1=Courses, 2=Teachers, 3=Videos, 4=Gallery, 5=Exams
+    var section by remember { mutableIntStateOf(0) } // 0=Codes, 1=Courses, 2=Teachers, 3=Videos, 4=Materials, 5=Gallery, 6=Exams, 7=Updates
     var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
     val clipboard = LocalClipboardManager.current
 
@@ -239,9 +252,11 @@ fun ControlPanelScreen(
                 Triple(0, "الأكواد (${accessCodes.size})", Icons.Rounded.Key),
                 Triple(1, "الكورسات (${courses.size})", Icons.Rounded.AutoStories),
                 Triple(2, "المدرسون (${teachers.size})", Icons.Rounded.Groups),
-                Triple(3, "الفيديوهات (${videos.size})", Icons.Rounded.VideoLibrary),
-                Triple(4, "الصور (${gallery.size})", Icons.Rounded.PhotoLibrary),
-                Triple(5, "الامتحانات (${exams.size})", Icons.Rounded.Quiz)
+                Triple(3, "الفيديو (${videos.size})", Icons.Rounded.VideoLibrary),
+                Triple(4, "الملفات (${materials.size})", Icons.Rounded.Description),
+                Triple(5, "الصور (${gallery.size})", Icons.Rounded.PhotoLibrary),
+                Triple(6, "الامتحانات (${exams.size})", Icons.Rounded.Quiz),
+                Triple(7, "التحديثات", Icons.Rounded.SystemUpdate)
             )
             LazyRow(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp),
@@ -286,12 +301,24 @@ fun ControlPanelScreen(
                         Text("توليد 5 أكواد", maxLines = 1)
                     }
                 }
+            } else if (section == 7) {
+                Button(
+                    onClick = onEditAppUpdate,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Sapphire800),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp).height(50.dp).testTag("dashboard_edit_update_button")
+                ) {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("إعداد ونشر تحديث إجباري داخل التطبيق", style = MaterialTheme.typography.labelLarge)
+                }
             } else {
                 val (btnText, onAdd) = when (section) {
                     1 -> "إضافة كورس (مجاني أو مدفوع)" to { onAddOrEditCourse(null) }
                     2 -> "إضافة مدرس جديد" to { onAddOrEditTeacher(null) }
                     3 -> "إضافة فيديو تعليمي" to { onAddOrEditVideo(null) }
-                    4 -> "إضافة صورة للمعرض" to { onAddOrEditPhoto(null) }
+                    4 -> "إضافة ملف / ملزمة PDF" to { onAddOrEditMaterial(null) }
+                    5 -> "إضافة صورة للمعرض" to { onAddOrEditPhoto(null) }
                     else -> "إنشاء امتحان تفاعلي" to { onAddOrEditExam(null) }
                 }
                 Button(
@@ -432,7 +459,16 @@ fun ControlPanelScreen(
                 )
             }
 
-            4 -> items(gallery, key = { it.id }) { item ->
+            4 -> items(materials, key = { it.id }) { item ->
+                ManagedItemRow(
+                    title = item.title,
+                    subtitle = "${item.fileType} • ${item.courseTitle.ifBlank { item.subject.ifBlank { "ملف عام" } }} • ${item.sizeLabel.ifBlank { "—" }}",
+                    onEdit = { onAddOrEditMaterial(item) },
+                    onDelete = { deleteTarget = DeleteTarget.MaterialItem(item.id, item.title) }
+                )
+            }
+
+            5 -> items(gallery, key = { it.id }) { item ->
                 ManagedItemRow(
                     title = item.title,
                     subtitle = "${item.category} • ${item.caption.ifBlank { "صورة بالمعرض" }}",
@@ -441,13 +477,77 @@ fun ControlPanelScreen(
                 )
             }
 
-            else -> items(exams, key = { it.id }) { item ->
+            6 -> items(exams, key = { it.id }) { item ->
                 ManagedItemRow(
                     title = item.title,
                     subtitle = "${item.subject} • ${item.questions.size} أسئلة • ${item.durationMinutes} د",
                     onEdit = { onAddOrEditExam(item) },
                     onDelete = { deleteTarget = DeleteTarget.ExamItem(item.id, item.title) }
                 )
+            }
+
+            else -> item {
+                val cfg = appUpdateConfig
+                val isMandatoryActive = cfg != null && cfg.mandatory && BuildConfig.VERSION_CODE.toLong() < cfg.minRequiredVersionCode
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isMandatoryActive) Color(0xFFEF4444).copy(alpha = 0.6f)
+                        else Teal600.copy(alpha = 0.4f)
+                    ),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (cfg?.mandatory == true) Icons.Rounded.Lock else Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = if (cfg?.mandatory == true) Color(0xFFDC2626) else Teal600
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "إصدار التطبيق المثبت: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "الأحدث بالسحابة: v${cfg?.latestVersionName ?: "1.0"} (Build ${cfg?.latestVersionCode ?: 1}) • الحد الإجباري: ${cfg?.minRequiredVersionCode ?: 1}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Text(
+                            text = "عند رفع «الحد الأدنى الإجباري» أعلى من رقم إصدار المستخدم وتفعيل وضع الإجبار، يُقفل التطبيق بالكامل وتظهر شاشة التنزيل والتثبيت الداخلي من رابط APK (مثل GitHub Releases) بدون إمكانية التخطي.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = onPreviewMandatoryUpdate,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).testTag("preview_mandatory_update_button")
+                            ) {
+                                Text("معاينة شاشة القفل")
+                            }
+                            Button(
+                                onClick = onEditAppUpdate,
+                                colors = ButtonDefaults.buttonColors(containerColor = Teal600),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("تعديل الإعدادات")
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -461,6 +561,7 @@ fun ControlPanelScreen(
                     is DeleteTarget.CourseItem -> onDeleteCourse(target.id)
                     is DeleteTarget.TeacherItem -> onDeleteTeacher(target.id)
                     is DeleteTarget.VideoItem -> onDeleteVideo(target.id)
+                    is DeleteTarget.MaterialItem -> onDeleteMaterial(target.id)
                     is DeleteTarget.PhotoItem -> onDeletePhoto(target.id)
                     is DeleteTarget.ExamItem -> onDeleteExam(target.id)
                     is DeleteTarget.CodeItem -> onDeleteAccessCode(target.id)

@@ -1,7 +1,5 @@
 package com.example.ui
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -54,23 +52,30 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.BuildConfig
 import com.example.R
 import com.example.auth.signOutUser
 import com.example.data.AcademyProfile
 import com.example.data.AcademyRepository
+import com.example.data.AccessCode
+import com.example.data.AppUpdateConfig
 import com.example.data.Course
 import com.example.data.CourseEnrollment
 import com.example.data.ExamResult
 import com.example.data.GalleryPhoto
 import com.example.data.InteractiveExam
+import com.example.data.StudyMaterial
 import com.example.data.Teacher
 import com.example.data.UiState
 import com.example.data.VideoLesson
-import com.example.data.AccessCode
+import com.example.ui.components.InAppFileViewerDialog
+import com.example.ui.components.InAppVideoPlayerDialog
+import com.example.ui.components.MandatoryUpdateScreen
 import com.example.ui.components.QuickRenameAcademyDialog
 import com.example.ui.components.RedeemCodeDialog
 import com.example.ui.screens.AcademyProfileSheet
 import com.example.ui.screens.AccessCodeEditorSheet
+import com.example.ui.screens.AppUpdateEditorSheet
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ControlPanelScreen
 import com.example.ui.screens.CourseEditorSheet
@@ -79,6 +84,7 @@ import com.example.ui.screens.ExamEditorSheet
 import com.example.ui.screens.ExamsScreen
 import com.example.ui.screens.GalleryEditorSheet
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MaterialEditorSheet
 import com.example.ui.screens.TeacherEditorSheet
 import com.example.ui.screens.TeachersAndGalleryScreen
 import com.example.ui.screens.VideoEditorSheet
@@ -161,6 +167,8 @@ private fun AcademyMainContent(
     val resultsState by viewModel.examResultsState.collectAsStateWithLifecycle()
     val accessCodesState by viewModel.accessCodesState.collectAsStateWithLifecycle()
     val enrollmentsState by viewModel.enrollmentsState.collectAsStateWithLifecycle()
+    val materialsState by viewModel.materialsState.collectAsStateWithLifecycle()
+    val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val isBusy by viewModel.busy.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
@@ -179,7 +187,9 @@ private fun AcademyMainContent(
         examsState,
         resultsState,
         accessCodesState,
-        enrollmentsState
+        enrollmentsState,
+        materialsState,
+        appUpdateState
     )
         .filterIsInstance<UiState.Error>()
         .firstOrNull()
@@ -193,44 +203,73 @@ private fun AcademyMainContent(
     val teachers: List<Teacher> = (teachersState as? UiState.Success)?.data ?: emptyList()
     val courses: List<Course> = (coursesState as? UiState.Success)?.data ?: emptyList()
     val videos: List<VideoLesson> = (videosState as? UiState.Success)?.data ?: emptyList()
+    val materials: List<StudyMaterial> = (materialsState as? UiState.Success)?.data ?: emptyList()
     val gallery: List<GalleryPhoto> = (galleryState as? UiState.Success)?.data ?: emptyList()
     val exams: List<InteractiveExam> = (examsState as? UiState.Success)?.data ?: emptyList()
     val results: List<ExamResult> = (resultsState as? UiState.Success)?.data ?: emptyList()
     val accessCodes: List<AccessCode> = (accessCodesState as? UiState.Success)?.data ?: emptyList()
     val enrollments: List<CourseEnrollment> = (enrollmentsState as? UiState.Success)?.data ?: emptyList()
+    val appUpdateConfig: AppUpdateConfig? = (appUpdateState as? UiState.Success)?.data
+
+    // Hard mandatory update gate — blocks entire app when required version exceeds BuildConfig.VERSION_CODE
+    val isMandatoryUpdateLocked = appUpdateConfig != null &&
+        appUpdateConfig.mandatory &&
+        BuildConfig.VERSION_CODE.toLong() < appUpdateConfig.minRequiredVersionCode
+    var previewMandatoryUpdate by remember { mutableStateOf(false) }
+
+    if (isMandatoryUpdateLocked && appUpdateConfig != null) {
+        MandatoryUpdateScreen(config = appUpdateConfig, isPreview = false)
+        return
+    }
+    if (previewMandatoryUpdate) {
+        MandatoryUpdateScreen(
+            config = appUpdateConfig?.copy(
+                latestVersionCode = maxOf(appUpdateConfig.latestVersionCode, BuildConfig.VERSION_CODE.toLong() + 1L),
+                minRequiredVersionCode = maxOf(appUpdateConfig.minRequiredVersionCode, BuildConfig.VERSION_CODE.toLong() + 1L),
+                latestVersionName = appUpdateConfig.latestVersionName.takeIf { it != BuildConfig.VERSION_NAME } ?: "2.0.0",
+                mandatory = true
+            ) ?: AppUpdateConfig(
+                latestVersionCode = BuildConfig.VERSION_CODE.toLong() + 1L,
+                minRequiredVersionCode = BuildConfig.VERSION_CODE.toLong() + 1L,
+                latestVersionName = "2.0.0",
+                title = "تحديث إجباري جديد",
+                releaseNotes = "مشغل فيديو مدمج داخل التطبيق + مكتبة ملفات وملازم PDF + تحسينات الأداء والأمان.",
+                mandatory = true
+            ),
+            isPreview = true,
+            onExitPreview = { previewMandatoryUpdate = false }
+        )
+        return
+    }
 
     val isInitialLoading = profileState is UiState.Loading && coursesState is UiState.Loading
 
     var currentTab by remember { mutableIntStateOf(0) }
     var activeExam by remember { mutableStateOf<InteractiveExam?>(null) }
+    var playingVideo by remember { mutableStateOf<VideoLesson?>(null) }
+    var viewingMaterial by remember { mutableStateOf<StudyMaterial?>(null) }
 
     // Dashboard Editor Sheets & Dialogs
     var showProfileSheet by remember { mutableStateOf(false) }
     var showQuickRenameDialog by remember { mutableStateOf(false) }
     var redeemingCourse by remember { mutableStateOf<Course?>(null) }
     var showAccessCodeSheet by remember { mutableStateOf(false) }
+    var showAppUpdateSheet by remember { mutableStateOf(false) }
     var editingTeacher by remember { mutableStateOf<Teacher?>(null) }
     var showTeacherSheet by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<Course?>(null) }
     var showCourseSheet by remember { mutableStateOf(false) }
     var editingVideo by remember { mutableStateOf<VideoLesson?>(null) }
     var showVideoSheet by remember { mutableStateOf(false) }
+    var editingMaterial by remember { mutableStateOf<StudyMaterial?>(null) }
+    var showMaterialSheet by remember { mutableStateOf(false) }
     var editingPhoto by remember { mutableStateOf<GalleryPhoto?>(null) }
     var showPhotoSheet by remember { mutableStateOf(false) }
     var editingExam by remember { mutableStateOf<InteractiveExam?>(null) }
     var showExamSheet by remember { mutableStateOf(false) }
 
-    val openVideoUrl: (VideoLesson) -> Unit = { video ->
-        val raw = video.videoUrl.trim()
-        val safeUrl = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            scope.launch {
-                snackbarHostState.showSnackbar("تعذّر فتح رابط الفيديو: $safeUrl")
-            }
-        }
+    val openVideoInApp: (VideoLesson) -> Unit = { video ->
+        playingVideo = video
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -319,7 +358,7 @@ private fun AcademyMainContent(
                                 onNavigateCourses = { currentTab = 1 },
                                 onNavigateTeachers = { currentTab = 2 },
                                 onNavigateDashboard = { currentTab = 4 },
-                                onOpenVideo = openVideoUrl,
+                                onOpenVideo = openVideoInApp,
                                 onStartExam = { exam ->
                                     activeExam = exam
                                     currentTab = 3
@@ -330,8 +369,10 @@ private fun AcademyMainContent(
                             1 -> CoursesAndVideosScreen(
                                 courses = courses,
                                 videos = videos,
+                                materials = materials,
                                 enrollments = enrollments,
-                                onOpenVideo = openVideoUrl,
+                                onOpenVideo = openVideoInApp,
+                                onOpenMaterial = { mat -> viewingMaterial = mat },
                                 onRedeemCourse = { course -> redeemingCourse = course },
                                 onAddFromDashboard = { currentTab = 4 }
                             )
@@ -359,11 +400,13 @@ private fun AcademyMainContent(
                                 teachers = teachers,
                                 courses = courses,
                                 videos = videos,
+                                materials = materials,
                                 gallery = gallery,
                                 exams = exams,
                                 results = results,
                                 accessCodes = accessCodes,
                                 enrollments = enrollments,
+                                appUpdateConfig = appUpdateConfig,
                                 userEmail = userEmail,
                                 onEditProfile = { showProfileSheet = true },
                                 onQuickRename = { showQuickRenameDialog = true },
@@ -385,6 +428,11 @@ private fun AcademyMainContent(
                                     showVideoSheet = true
                                 },
                                 onDeleteVideo = { viewModel.deleteVideo(it) },
+                                onAddOrEditMaterial = {
+                                    editingMaterial = it
+                                    showMaterialSheet = true
+                                },
+                                onDeleteMaterial = { viewModel.deleteStudyMaterial(it) },
                                 onAddOrEditPhoto = {
                                     editingPhoto = it
                                     showPhotoSheet = true
@@ -409,6 +457,8 @@ private fun AcademyMainContent(
                                     viewModel.toggleAccessCodeActive(id, active)
                                 },
                                 onDeleteAccessCode = { viewModel.deleteAccessCode(it) },
+                                onEditAppUpdate = { showAppUpdateSheet = true },
+                                onPreviewMandatoryUpdate = { previewMandatoryUpdate = true },
                                 onCopyMessage = { msg ->
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
                                 },
@@ -494,6 +544,36 @@ private fun AcademyMainContent(
             courses = courses,
             onSave = { viewModel.createAccessCode(it) },
             onDismiss = { showAccessCodeSheet = false }
+        )
+    }
+    if (showMaterialSheet) {
+        MaterialEditorSheet(
+            existing = editingMaterial,
+            courses = courses,
+            onSave = { viewModel.saveStudyMaterial(it) },
+            onDismiss = { showMaterialSheet = false }
+        )
+    }
+    if (showAppUpdateSheet) {
+        AppUpdateEditorSheet(
+            existing = appUpdateConfig,
+            onSave = { cfg, exists -> viewModel.saveAppUpdateConfig(cfg, exists) },
+            onDismiss = { showAppUpdateSheet = false }
+        )
+    }
+    playingVideo?.let { video ->
+        InAppVideoPlayerDialog(
+            video = video,
+            playlist = videos,
+            onSelectVideo = { playingVideo = it },
+            onDismiss = { playingVideo = null }
+        )
+    }
+    viewingMaterial?.let { mat ->
+        InAppFileViewerDialog(
+            material = mat,
+            onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+            onDismiss = { viewingMaterial = null }
         )
     }
 }

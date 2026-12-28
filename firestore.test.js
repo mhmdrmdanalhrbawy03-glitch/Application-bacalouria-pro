@@ -394,3 +394,75 @@ test("AccessCodes and immutable CourseEnrollments validation", async () => {
   await assertSucceeds(base.collection("accessCodes").get());
   await assertSucceeds(base.collection("enrollments").get());
 });
+
+test("StudyMaterials and AppUpdateConfig validation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const base = aliceDb.collection("users").doc(ALICE_UID);
+  const ts = pastDate();
+
+  // Valid StudyMaterial
+  await assertSucceeds(
+    base.collection("materials").doc("m1").set({
+      userId: ALICE_UID,
+      title: "ملخص قوانين التفاضل PDF",
+      description: "أهم القوانين والمراجعة النهائية",
+      subject: "الرياضيات",
+      courseId: "course_calc",
+      courseTitle: "إتقان التفاضل والتكامل",
+      teacherName: "أ. كريم عبد الرحمن",
+      fileUrl: "https://example.com/calculus.pdf",
+      fileType: "PDF",
+      sizeLabel: "2.4 MB",
+      pagesCount: 18,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Reject extra id field
+  await assertFails(
+    base.collection("materials").doc("m_bad").set({
+      id: "m_bad",
+      userId: ALICE_UID,
+      title: "Bad",
+      fileUrl: "https://example.com/a.pdf",
+      fileType: "PDF",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Valid AppUpdateConfig
+  await assertSucceeds(
+    base.collection("appUpdates").doc("config").set({
+      userId: ALICE_UID,
+      latestVersionCode: 2,
+      minRequiredVersionCode: 2,
+      latestVersionName: "2.0.0",
+      title: "تحديث إجباري جديد",
+      releaseNotes: "تشغيل الفيديو داخل التطبيق ومكتبة الملفات",
+      apkUrl: "https://github.com/example/app/releases/download/v2.0/app-debug.apk",
+      fileSizeLabel: "18 MB",
+      mandatory: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Reject minRequiredVersionCode > latestVersionCode
+  await assertFails(
+    base.collection("appUpdates").doc("config").update({
+      minRequiredVersionCode: 99,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Cross-user isolation enforced
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("materials").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("appUpdates").doc("config").get());
+
+  await assertSucceeds(base.collection("materials").get());
+  await assertSucceeds(base.collection("appUpdates").doc("config").get());
+});
+

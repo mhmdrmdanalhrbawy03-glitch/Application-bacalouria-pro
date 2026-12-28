@@ -429,7 +429,7 @@ private fun InteractiveExamRunner(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = String.format("%02d:%02d", mins, secs),
+                            text = String.format(java.util.Locale.US, "%02d:%02d", mins, secs),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = if (remainingSeconds < 60) ErrorCrimson else MaterialTheme.colorScheme.primary

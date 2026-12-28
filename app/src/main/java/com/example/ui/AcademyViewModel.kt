@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AcademyProfile
 import com.example.data.AcademyRepository
 import com.example.data.AccessCode
+import com.example.data.AppUpdateConfig
 import com.example.data.Course
 import com.example.data.CourseEnrollment
 import com.example.data.ExamResult
 import com.example.data.GalleryPhoto
 import com.example.data.InteractiveExam
+import com.example.data.StudyMaterial
 import com.example.data.Teacher
 import com.example.data.UiState
 import com.example.data.VideoLesson
@@ -74,6 +76,12 @@ class AcademyViewModel(
 
     val enrollmentsState: StateFlow<UiState<List<CourseEnrollment>>> =
         repository.observeEnrollments(currentUserId).toUiState()
+
+    val materialsState: StateFlow<UiState<List<StudyMaterial>>> =
+        repository.observeStudyMaterials(currentUserId).toUiState()
+
+    val appUpdateState: StateFlow<UiState<AppUpdateConfig?>> =
+        repository.observeAppUpdateConfig(currentUserId).toUiState()
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
@@ -207,4 +215,24 @@ class AcademyViewModel(
             }
         }
     }
+
+    fun saveStudyMaterial(material: StudyMaterial) =
+        launchMutation(if (material.id.isBlank()) "تمت إضافة الملف بنجاح." else "تم تحديث بيانات الملف.") {
+            repository.saveStudyMaterial(material)
+        }
+
+    fun deleteStudyMaterial(id: String) = launchMutation("تم حذف الملف.") {
+        repository.deleteStudyMaterial(id)
+    }
+
+    fun saveAppUpdateConfig(config: AppUpdateConfig, existsInCloud: Boolean) =
+        launchMutation(
+            if (config.mandatory && config.minRequiredVersionCode > 1L) {
+                "تم نشر إعدادات التحديث الإجباري بنجاح!"
+            } else {
+                "تم حفظ إعدادات التحديث."
+            }
+        ) {
+            repository.saveAppUpdateConfig(config, existsInCloud)
+        }
 }

@@ -22,13 +22,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
@@ -60,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.Course
 import com.example.data.CourseEnrollment
+import com.example.data.StudyMaterial
 import com.example.data.VideoLesson
 import com.example.ui.components.AcademyMediaImage
 import com.example.ui.components.EmptyStateCard
@@ -67,18 +73,21 @@ import com.example.ui.theme.Amber500
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.Teal600
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CoursesAndVideosScreen(
     courses: List<Course>,
     videos: List<VideoLesson>,
+    materials: List<StudyMaterial>,
     enrollments: List<CourseEnrollment>,
     onOpenVideo: (VideoLesson) -> Unit,
+    onOpenMaterial: (StudyMaterial) -> Unit,
     onRedeemCourse: (Course) -> Unit,
     onAddFromDashboard: () -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Courses, 1 = Videos
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Courses, 1 = Videos, 2 = Files
     var selectedFilter by remember { mutableStateOf("الكل") }
     var inspectedCourse by remember { mutableStateOf<Course?>(null) }
 
@@ -110,28 +119,38 @@ fun CoursesAndVideosScreen(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 600.dp)
+                .widthIn(max = 640.dp)
                 .testTag("courses_videos_segmented_row")
         ) {
             SegmentedButton(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                 icon = {
-                    Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             ) {
-                Text("الكورسات (${courses.size})")
+                Text("الكورسات (${courses.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             SegmentedButton(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                 icon = {
-                    Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             ) {
-                Text("الفيديوهات (${videos.size})")
+                Text("الفيديو (${videos.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            SegmentedButton(
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                icon = {
+                    Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            ) {
+                Text("الملفات (${materials.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -321,7 +340,7 @@ fun CoursesAndVideosScreen(
                     }
                 }
             }
-        } else {
+        } else if (selectedTab == 1) {
             if (videos.isEmpty()) {
                 EmptyStateCard(
                     title = "مكتبة الفيديو فارغة",
@@ -439,6 +458,122 @@ fun CoursesAndVideosScreen(
                     }
                 }
             }
+        } else {
+            if (materials.isEmpty()) {
+                EmptyStateCard(
+                    title = "مكتبة الملفات والملازم فارغة",
+                    description = "أضف مذكرات PDF، عروض PPT، ملخصات أو خرائط ذهنية من لوحة الإدارة ليتمكن الطلاب من تصفحها وتنزيلها داخل التطبيق.",
+                    icon = Icons.Rounded.Description,
+                    actionLabel = "إضافة ملف من لوحة التحكم",
+                    onAction = onAddFromDashboard,
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .padding(top = 24.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 820.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(materials, key = { it.id }) { mat ->
+                        val linkedCourse = courseMap[mat.courseId]
+                        val matLocked = linkedCourse != null &&
+                            linkedCourse.paid &&
+                            linkedCourse.requiresCode &&
+                            linkedCourse.id !in unlockedCourseIds
+                        val upperType = mat.fileType.uppercase(Locale.US)
+                        val (typeColor, typeIcon) = when (upperType) {
+                            "PDF" -> Color(0xFFDC2626) to Icons.Rounded.PictureAsPdf
+                            "DOCX" -> Color(0xFF2563EB) to Icons.Rounded.Description
+                            "PPT" -> Color(0xFFEA580C) to Icons.Rounded.Slideshow
+                            "IMAGE" -> Teal600 to Icons.Rounded.Image
+                            "ZIP" -> Color(0xFF7C3AED) to Icons.Rounded.FolderZip
+                            else -> Sapphire900 to Icons.Rounded.Description
+                        }
+
+                        Surface(
+                            onClick = {
+                                if (matLocked && linkedCourse != null) onRedeemCourse(linkedCourse)
+                                else onOpenMaterial(mat)
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp,
+                            border = BorderStroke(
+                                1.dp,
+                                if (matLocked) Amber500.copy(alpha = 0.5f)
+                                else typeColor.copy(alpha = 0.28f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (matLocked) Amber500.copy(alpha = 0.16f) else typeColor.copy(alpha = 0.12f),
+                                    modifier = Modifier.size(56.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (matLocked) Icons.Rounded.Lock else typeIcon,
+                                            contentDescription = upperType,
+                                            tint = if (matLocked) Amber500 else typeColor,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = mat.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (mat.description.isNotBlank()) {
+                                        Text(
+                                            text = mat.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = typeColor.copy(alpha = 0.12f)
+                                        ) {
+                                            Text(
+                                                text = upperType,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = typeColor,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        if (mat.sizeLabel.isNotBlank()) {
+                                            Text(mat.sizeLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (mat.pagesCount > 0L) {
+                                            Text("${mat.pagesCount} صفحة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (matLocked) {
+                                            Text("مقفول بكود", style = MaterialTheme.typography.labelSmall, color = Amber500, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -528,6 +663,36 @@ fun CoursesAndVideosScreen(
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(vid.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                     Text(vid.durationText, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                    val relatedMaterials = materials.filter {
+                        (it.courseId.isNotBlank() && it.courseId == course.id) ||
+                            (it.courseTitle.isNotBlank() && it.courseTitle == course.title)
+                    }
+                    if (relatedMaterials.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text("الملفات والملازم المرفقة", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        relatedMaterials.forEach { mat ->
+                            Surface(
+                                onClick = {
+                                    inspectedCourse = null
+                                    onOpenMaterial(mat)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = "فتح الملف", tint = Color(0xFFDC2626))
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(mat.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                    Text(mat.sizeLabel.ifBlank { mat.fileType }, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }

@@ -190,6 +190,36 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidStudyMaterial(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.fileUrl is string && data.fileUrl.size() >= 1 && data.fileUrl.size() <= 500 &&
+        data.fileType is string && data.fileType.size() >= 1 && data.fileType.size() <= 16 &&
+        isOptionalString(data, 'description', 400) &&
+        isOptionalString(data, 'subject', 60) &&
+        isOptionalString(data, 'courseId', 128) &&
+        isOptionalString(data, 'courseTitle', 100) &&
+        isOptionalString(data, 'teacherName', 80) &&
+        isOptionalString(data, 'sizeLabel', 30) &&
+        isOptionalInt(data, 'pagesCount', 0, 5000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppUpdateConfig(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.latestVersionCode is int && data.latestVersionCode >= 1 && data.latestVersionCode <= 1000000 &&
+        data.minRequiredVersionCode is int && data.minRequiredVersionCode >= 1 && data.minRequiredVersionCode <= data.latestVersionCode &&
+        data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 40 &&
+        data.mandatory is bool &&
+        isOptionalString(data, 'title', 120) &&
+        isOptionalString(data, 'releaseNotes', 1000) &&
+        isOptionalString(data, 'apkUrl', 500) &&
+        isOptionalString(data, 'fileSizeLabel', 30) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // --- User-Scoped Academy Workspace Collections ---
     match /users/{userId} {
       match /settings/{settingId} {
@@ -387,6 +417,55 @@ service cloud.firestore {
           isValidEnrollment(incoming(), userId);
         allow update: if false; // Enrollments are immutable unlock records
         allow delete: if isOwner(userId) && isValidId(courseId);
+      }
+
+      match /materials/{materialId} {
+        allow get: if isOwner(userId) && isValidId(materialId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(materialId) &&
+          incoming().keys().hasAll(['userId', 'title', 'fileUrl', 'fileType', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'description', 'subject', 'courseId', 'courseTitle',
+            'teacherName', 'fileUrl', 'fileType', 'sizeLabel', 'pagesCount',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidStudyMaterial(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(materialId) &&
+          isValidStudyMaterial(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'subject', 'courseId', 'courseTitle',
+            'teacherName', 'fileUrl', 'fileType', 'sizeLabel', 'pagesCount',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(materialId);
+      }
+
+      match /appUpdates/{configId} {
+        allow get: if isOwner(userId) && isValidId(configId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(configId) &&
+          incoming().keys().hasAll([
+            'userId', 'latestVersionCode', 'minRequiredVersionCode',
+            'latestVersionName', 'mandatory', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'latestVersionCode', 'minRequiredVersionCode',
+            'latestVersionName', 'title', 'releaseNotes', 'apkUrl',
+            'fileSizeLabel', 'mandatory', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidAppUpdateConfig(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(configId) &&
+          isValidAppUpdateConfig(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'latestVersionCode', 'minRequiredVersionCode',
+            'latestVersionName', 'title', 'releaseNotes', 'apkUrl',
+            'fileSizeLabel', 'mandatory', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(configId);
       }
     }
   }
