@@ -26,9 +26,6 @@ jobs:
           distribution: "temurin"
           cache: "gradle"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Ensure Gradle wrapper is executable
         run: chmod +x gradlew
 
