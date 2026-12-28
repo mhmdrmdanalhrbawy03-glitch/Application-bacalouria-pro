@@ -185,10 +185,11 @@ fun HomeScreen(
         }
 
         // 1. Live Announcement Ticker
-        if (!profile?.announcementText.isNullOrBlank()) {
+        val announcement = profile?.announcementText?.takeIf { it.isNotBlank() }
+        if (announcement != null) {
             item {
                 AnnouncementTicker(
-                    text = profile!!.announcementText,
+                    text = announcement,
                     modifier = Modifier
                         .widthIn(max = 820.dp)
                         .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -701,24 +702,27 @@ fun HomeScreen(
                         Text("عن $academyName", style = MaterialTheme.typography.titleMedium)
                         Text("${profile?.studentsCount ?: 0} طالب", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                     }
-                    if (!profile?.about.isNullOrBlank()) {
+                    val aboutText = profile?.about?.takeIf { it.isNotBlank() }
+                    if (aboutText != null) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(profile!!.about, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(aboutText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (!profile?.address.isNullOrBlank()) {
+                    val addressText = profile?.address?.takeIf { it.isNotBlank() }
+                    if (addressText != null) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(profile!!.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(addressText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (!profile?.phone.isNullOrBlank()) {
+                    val phoneText = profile?.phone?.takeIf { it.isNotBlank() }
+                    if (phoneText != null) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(profile!!.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(phoneText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))

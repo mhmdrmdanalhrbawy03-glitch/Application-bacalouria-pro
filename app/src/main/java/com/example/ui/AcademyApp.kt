@@ -1,13 +1,19 @@
 package com.example.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
@@ -16,6 +22,7 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
@@ -45,8 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -54,6 +61,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.BuildConfig
 import com.example.R
+import com.example.auth.safeCreateCredentialManager
+import com.example.auth.safeGetFirebaseAuth
 import com.example.auth.signOutUser
 import com.example.data.AcademyProfile
 import com.example.data.AcademyRepository
@@ -88,9 +97,7 @@ import com.example.ui.screens.MaterialEditorSheet
 import com.example.ui.screens.TeacherEditorSheet
 import com.example.ui.screens.TeachersAndGalleryScreen
 import com.example.ui.screens.VideoEditorSheet
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
@@ -111,19 +118,59 @@ private val academyDestinations = listOf(
 
 @Composable
 fun AcademyApp() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val auth = remember(context) { safeGetFirebaseAuth(context) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    if (auth == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.widthIn(max = 420.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CloudOff,
+                    contentDescription = "خطأ في إعدادات Firebase",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(56.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "إعدادات السحابة غير مكتملة",
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "تعذّر تهيئة Firebase في هذه النسخة. تأكد من وجود ملف google-services.json الصحيح وإعادة بناء التطبيق.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        return
+    }
+
+    var currentUser by remember(auth) { mutableStateOf(auth.currentUser) }
+
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+        }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        AuthScreen(onAuthSuccess = { currentUser = auth.currentUser })
     } else {
         key(user.uid) {
             AcademyMainContent(
@@ -141,7 +188,7 @@ private fun AcademyMainContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { safeCreateCredentialManager(context) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val viewModel: AcademyViewModel = viewModel(
@@ -219,9 +266,7 @@ private fun AcademyMainContent(
 
     if (isMandatoryUpdateLocked && appUpdateConfig != null) {
         MandatoryUpdateScreen(config = appUpdateConfig, isPreview = false)
-        return
-    }
-    if (previewMandatoryUpdate) {
+    } else if (previewMandatoryUpdate) {
         MandatoryUpdateScreen(
             config = appUpdateConfig?.copy(
                 latestVersionCode = maxOf(appUpdateConfig.latestVersionCode, BuildConfig.VERSION_CODE.toLong() + 1L),
@@ -239,8 +284,7 @@ private fun AcademyMainContent(
             isPreview = true,
             onExitPreview = { previewMandatoryUpdate = false }
         )
-        return
-    }
+    } else {
 
     val isInitialLoading = profileState is UiState.Loading && coursesState is UiState.Loading
 
@@ -464,7 +508,7 @@ private fun AcademyMainContent(
                                 },
                                 onSeedStarter = { viewModel.seedStarterAcademy() },
                                 onSignOut = {
-                                    signOutUser(credentialManager, scope)
+                                    signOutUser(context, credentialManager, scope)
                                 }
                             )
                         }
@@ -575,5 +619,6 @@ private fun AcademyMainContent(
             onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
             onDismiss = { viewingMaterial = null }
         )
+    }
     }
 }

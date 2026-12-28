@@ -353,10 +353,11 @@ fun ImagePickerField(
             }
         }
 
-        if (pickError != null) {
+        val error = pickError
+        if (error != null) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = pickError!!,
+                text = error,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )

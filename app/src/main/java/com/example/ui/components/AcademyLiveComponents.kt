@@ -234,7 +234,7 @@ fun AnimatedAvailableTeachersHeader(
                 contentPadding = PaddingValues(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                itemsIndexed(availableTeachers, key = { _, t -> t.id }) { _, teacher ->
+                itemsIndexed(availableTeachers, key = { idx, t -> t.id.ifBlank { "teacher_$idx" } }) { _, teacher ->
                     val accent = ImageUtils.parseHexColor(teacher.avatarColorHex)
                     Surface(
                         onClick = { onTeacherClick(teacher) },

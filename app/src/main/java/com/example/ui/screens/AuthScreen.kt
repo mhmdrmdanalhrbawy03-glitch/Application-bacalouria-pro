@@ -48,13 +48,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import com.example.auth.GoogleSignInButton
 import com.example.auth.attemptAutoSignIn
+import com.example.auth.safeCreateCredentialManager
 import com.example.ui.components.AcademyMediaImage
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.Teal500
+import kotlinx.coroutines.Job
 
 @Composable
 fun AuthScreen(
@@ -62,11 +63,12 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { safeCreateCredentialManager(context) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = onAuthSuccess,
@@ -195,6 +197,12 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(28.dp))
 
                 GoogleSignInButton(
+                    credentialManager = credentialManager,
+                    getPreviousJob = { autoSignInJob },
+                    onBeforeSignIn = {
+                        autoSignInJob = null
+                        errorMessage = null
+                    },
                     onAuthSuccess = {
                         errorMessage = null
                         onAuthSuccess()
@@ -204,20 +212,33 @@ fun AuthScreen(
                     }
                 )
 
-                if (!errorMessage.isNullOrBlank()) {
+                val currentError = errorMessage
+                if (!currentError.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = errorMessage!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = currentError,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "تأكد من إضافة حساب Google على الجهاز وتحديث خدمات Google Play والاتصال بالإنترنت ثم اضغط على الزر لإعادة المحاولة.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
 
