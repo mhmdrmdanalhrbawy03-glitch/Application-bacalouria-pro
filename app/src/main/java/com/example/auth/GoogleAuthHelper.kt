@@ -76,9 +76,7 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveWebClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -123,9 +121,7 @@ fun onGoogleSignInClicked(
         onAuthError("تعذّر فتح نافذة تسجيل الدخول.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveWebClientId(context) ?: run {
         onAuthError("إعدادات Google Sign-In غير مكتملة (default_web_client_id).")
         return
     }
@@ -251,5 +247,21 @@ fun GoogleSignInButton(
                 )
             }
         }
+    }
+}
+
+
+/**
+ * بيقرا default_web_client_id من موارد التطبيق وقت التشغيل بدل ما يشاور على R.string،
+ * عشان المشروع يتبني قبل ما google-services.json يتضاف، ويرجع نفس القيمة بالظبط لما الملف يتضاف.
+ * لو المورد مش موجود بترجع null، واللي بينده بيتصرف زي ما كان بيتصرف مع الاستثناء القديم.
+ */
+private fun resolveWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    if (resId == 0) return null
+    return try {
+        context.getString(resId)
+    } catch (_: Exception) {
+        null
     }
 }
