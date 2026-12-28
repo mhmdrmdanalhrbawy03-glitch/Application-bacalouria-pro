@@ -1,0 +1,320 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // --- Entity Validators ---
+    function isValidAcademyProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isOptionalString(data, 'tagline', 140) &&
+        isOptionalString(data, 'about', 600) &&
+        isOptionalString(data, 'phone', 30) &&
+        isOptionalString(data, 'address', 140) &&
+        isOptionalInt(data, 'studentsCount', 0, 1000000) &&
+        isOptionalString(data, 'heroImageKey', 30) &&
+        isOptionalString(data, 'heroImageUrl', 500) &&
+        isOptionalString(data, 'heroImageData', 120000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTeacher(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 80 &&
+        isOptionalString(data, 'bio', 500) &&
+        isOptionalInt(data, 'experienceYears', 0, 60) &&
+        isOptionalNumber(data, 'rating', 0, 5) &&
+        isOptionalString(data, 'avatarColorHex', 12) &&
+        isOptionalString(data, 'imageKey', 30) &&
+        isOptionalString(data, 'imageUrl', 500) &&
+        isOptionalString(data, 'imageData', 120000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCourse(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+        isOptionalString(data, 'description', 600) &&
+        isOptionalString(data, 'gradeLevel', 60) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalString(data, 'teacherName', 80) &&
+        isOptionalInt(data, 'lessonsCount', 0, 500) &&
+        isOptionalInt(data, 'durationHours', 0, 500) &&
+        isOptionalString(data, 'priceText', 40) &&
+        (!('featured' in data) || data.featured is bool) &&
+        isOptionalString(data, 'imageKey', 30) &&
+        isOptionalString(data, 'imageUrl', 500) &&
+        isOptionalString(data, 'imageData', 120000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVideo(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 500 &&
+        isOptionalString(data, 'description', 400) &&
+        isOptionalString(data, 'courseId', 128) &&
+        isOptionalString(data, 'courseTitle', 100) &&
+        isOptionalString(data, 'teacherName', 80) &&
+        isOptionalString(data, 'durationText', 30) &&
+        isOptionalString(data, 'imageKey', 30) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGalleryPhoto(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        isOptionalString(data, 'caption', 300) &&
+        isOptionalString(data, 'imageKey', 30) &&
+        isOptionalString(data, 'imageUrl', 500) &&
+        isOptionalString(data, 'imageData', 120000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExamQuestion(q) {
+      return q is map &&
+        q.keys().hasAll(['prompt', 'options', 'correctIndex']) &&
+        q.keys().hasOnly(['prompt', 'options', 'correctIndex', 'explanation']) &&
+        q.prompt is string && q.prompt.size() >= 1 && q.prompt.size() <= 300 &&
+        q.options is list && q.options.size() >= 2 && q.options.size() <= 6 &&
+        q.options[0] is string &&
+        q.correctIndex is int && q.correctIndex >= 0 && q.correctIndex < q.options.size() &&
+        (!('explanation' in q) || (q.explanation is string && q.explanation.size() <= 300));
+    }
+
+    function isValidExam(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+        isOptionalInt(data, 'durationMinutes', 1, 240) &&
+        isOptionalInt(data, 'passingScore', 0, 100) &&
+        data.questions is list && data.questions.size() <= 40 &&
+        (data.questions.size() == 0 || isValidExamQuestion(data.questions[0])) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExamResult(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.examId is string && data.examId.size() >= 1 && data.examId.size() <= 128 &&
+        data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 120 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.score is int && data.score >= 0 && data.score <= 100 &&
+        data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100 &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 100 &&
+        data.passed is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- User-Scoped Academy Workspace Collections ---
+    match /users/{userId} {
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(settingId) &&
+          incoming().keys().hasAll(['userId', 'name', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'name', 'tagline', 'about', 'phone', 'address',
+            'studentsCount', 'heroImageKey', 'heroImageUrl', 'heroImageData',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidAcademyProfile(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(settingId) &&
+          isValidAcademyProfile(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'tagline', 'about', 'phone', 'address',
+            'studentsCount', 'heroImageKey', 'heroImageUrl', 'heroImageData',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+
+      match /teachers/{teacherId} {
+        allow get: if isOwner(userId) && isValidId(teacherId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(teacherId) &&
+          incoming().keys().hasAll(['userId', 'name', 'specialty', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'name', 'specialty', 'bio', 'experienceYears', 'rating',
+            'avatarColorHex', 'imageKey', 'imageUrl', 'imageData',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidTeacher(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(teacherId) &&
+          isValidTeacher(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'specialty', 'bio', 'experienceYears', 'rating',
+            'avatarColorHex', 'imageKey', 'imageUrl', 'imageData',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(teacherId);
+      }
+
+      match /courses/{courseId} {
+        allow get: if isOwner(userId) && isValidId(courseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(courseId) &&
+          incoming().keys().hasAll(['userId', 'title', 'subject', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'description', 'subject', 'gradeLevel',
+            'teacherId', 'teacherName', 'lessonsCount', 'durationHours',
+            'priceText', 'featured', 'imageKey', 'imageUrl', 'imageData',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidCourse(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(courseId) &&
+          isValidCourse(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'subject', 'gradeLevel',
+            'teacherId', 'teacherName', 'lessonsCount', 'durationHours',
+            'priceText', 'featured', 'imageKey', 'imageUrl', 'imageData',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(courseId);
+      }
+
+      match /videos/{videoId} {
+        allow get: if isOwner(userId) && isValidId(videoId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(videoId) &&
+          incoming().keys().hasAll(['userId', 'title', 'videoUrl', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'description', 'videoUrl', 'courseId',
+            'courseTitle', 'teacherName', 'durationText', 'imageKey',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidVideo(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(videoId) &&
+          isValidVideo(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'videoUrl', 'courseId',
+            'courseTitle', 'teacherName', 'durationText', 'imageKey',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(videoId);
+      }
+
+      match /gallery/{photoId} {
+        allow get: if isOwner(userId) && isValidId(photoId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(photoId) &&
+          incoming().keys().hasAll(['userId', 'title', 'category', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'category', 'caption',
+            'imageKey', 'imageUrl', 'imageData',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidGalleryPhoto(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(photoId) &&
+          isValidGalleryPhoto(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'caption',
+            'imageKey', 'imageUrl', 'imageData',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(photoId);
+      }
+
+      match /exams/{examId} {
+        allow get: if isOwner(userId) && isValidId(examId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(examId) &&
+          incoming().keys().hasAll(['userId', 'title', 'subject', 'questions', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'subject', 'durationMinutes', 'passingScore',
+            'questions', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidExam(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(examId) &&
+          isValidExam(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subject', 'durationMinutes', 'passingScore',
+            'questions', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(examId);
+      }
+
+      match /examResults/{resultId} {
+        allow get: if isOwner(userId) && isValidId(resultId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(resultId) &&
+          incoming().keys().hasAll([
+            'userId', 'examId', 'examTitle', 'studentName',
+            'score', 'correctCount', 'totalQuestions', 'passed',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'examId', 'examTitle', 'studentName',
+            'score', 'correctCount', 'totalQuestions', 'passed',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidExamResult(incoming(), userId);
+        allow update: if false; // Exam results are immutable records
+        allow delete: if isOwner(userId) && isValidId(resultId);
+      }
+    }
+  }
+}

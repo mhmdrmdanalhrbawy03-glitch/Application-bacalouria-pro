@@ -1,0 +1,309 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE_UID = "alice_123";
+const BOB_UID = "bob_456";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+const pastDate = () => new Date(Date.now() - 5000);
+const futureDate = () => new Date(Date.now() + 60000);
+
+test("Unauthenticated users cannot read or write any academy collection", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const base = unauthDb.collection("users").doc(ALICE_UID);
+  await assertFails(base.collection("settings").doc("academy").get());
+  await assertFails(base.collection("teachers").get());
+  await assertFails(base.collection("courses").get());
+  await assertFails(base.collection("videos").get());
+  await assertFails(base.collection("gallery").get());
+  await assertFails(base.collection("exams").get());
+  await assertFails(base.collection("examResults").get());
+  await assertFails(
+    base.collection("courses").doc("c1").set({
+      userId: ALICE_UID,
+      title: "Math",
+      subject: "Mathematics",
+      createdAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+});
+
+test("AcademyProfile: create, partial update, immutable guards, and cross-user denial", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastDate();
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").set({
+      userId: ALICE_UID,
+      name: "منار أكاديمي",
+      tagline: "نحو مستقبل مشرق",
+      about: "مركز تعليمي متكامل",
+      phone: "01000000000",
+      address: "القاهرة",
+      studentsCount: 1200,
+      heroImageKey: "hero",
+      heroImageUrl: "",
+      heroImageData: "",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Partial update preserves createdAt and userId
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
+      name: "أكاديمية النخبة",
+      studentsCount: 1500,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Reject immutable createdAt change
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
+      createdAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Reject shadow/ghost field
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
+      isAdmin: true,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Reject future timestamp
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
+      name: "Future",
+      updatedAt: futureDate(),
+    })
+  );
+
+  // Cross-user read & write blocked
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("academy").update({
+      name: "Hacked",
+      updatedAt: pastDate(),
+    })
+  );
+});
+
+test("Teachers, Courses, Videos, Gallery: valid CRUD payloads & extra id rejection", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const base = aliceDb.collection("users").doc(ALICE_UID);
+  const ts = pastDate();
+
+  // Teacher
+  await assertSucceeds(
+    base.collection("teachers").doc("t1").set({
+      userId: ALICE_UID,
+      name: "د. أحمد حسن",
+      specialty: "الرياضيات",
+      bio: "خبرة 12 عاماً",
+      experienceYears: 12,
+      rating: 4.9,
+      avatarColorHex: "#0D9488",
+      imageKey: "math",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    base.collection("teachers").doc("t2").set({
+      id: "t2", // Forbidden @DocumentId key
+      userId: ALICE_UID,
+      name: "Bad",
+      specialty: "Test",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Course
+  await assertSucceeds(
+    base.collection("courses").doc("c1").set({
+      userId: ALICE_UID,
+      title: "التفاضل والتكامل المتقدم",
+      description: "شرح مبسط وتطبيقات",
+      subject: "الرياضيات",
+      gradeLevel: "الثانوية العامة",
+      teacherId: "t1",
+      teacherName: "د. أحمد حسن",
+      lessonsCount: 24,
+      durationHours: 18,
+      priceText: "450 ج.م",
+      featured: true,
+      imageKey: "math",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    base.collection("courses").doc("c1").update({
+      featured: false,
+      lessonsCount: 26,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Video
+  await assertSucceeds(
+    base.collection("videos").doc("v1").set({
+      userId: ALICE_UID,
+      title: "مقدمة في النهايات",
+      description: "الدرس الأول",
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      courseId: "c1",
+      courseTitle: "التفاضل والتكامل المتقدم",
+      teacherName: "د. أحمد حسن",
+      durationText: "18:40",
+      imageKey: "math",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Gallery
+  await assertSucceeds(
+    base.collection("gallery").doc("g1").set({
+      userId: ALICE_UID,
+      title: "القاعة الرئيسية",
+      category: "قاعات",
+      caption: "تجهيزات حديثة",
+      imageKey: "hall",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // List queries match rules without extra filters
+  await assertSucceeds(base.collection("teachers").get());
+  await assertSucceeds(base.collection("courses").get());
+  await assertSucceeds(base.collection("videos").get());
+  await assertSucceeds(base.collection("gallery").get());
+});
+
+test("Interactive Exams and Immutable ExamResults validation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const base = aliceDb.collection("users").doc(ALICE_UID);
+  const ts = pastDate();
+
+  await assertSucceeds(
+    base.collection("exams").doc("e1").set({
+      userId: ALICE_UID,
+      title: "اختبار الجبر السريع",
+      subject: "الرياضيات",
+      durationMinutes: 15,
+      passingScore: 60,
+      questions: [
+        {
+          prompt: "ما ناتج 5 × 6؟",
+          options: ["25", "30", "35", "40"],
+          correctIndex: 1,
+          explanation: "5 × 6 = 30",
+        },
+      ],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Invalid correctIndex out of range fails
+  await assertFails(
+    base.collection("exams").doc("e_bad").set({
+      userId: ALICE_UID,
+      title: "Bad Exam",
+      subject: "Math",
+      questions: [
+        {
+          prompt: "Q?",
+          options: ["A", "B"],
+          correctIndex: 5,
+        },
+      ],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Exam result create succeeds
+  await assertSucceeds(
+    base.collection("examResults").doc("r1").set({
+      userId: ALICE_UID,
+      examId: "e1",
+      examTitle: "اختبار الجبر السريع",
+      studentName: "سارة محمد",
+      score: 100,
+      correctCount: 1,
+      totalQuestions: 1,
+      passed: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Exam results are immutable on update
+  await assertFails(
+    base.collection("examResults").doc("r1").update({
+      score: 50,
+    })
+  );
+
+  // Out-of-range score rejected
+  await assertFails(
+    base.collection("examResults").doc("r2").set({
+      userId: ALICE_UID,
+      examId: "e1",
+      examTitle: "اختبار الجبر السريع",
+      studentName: "Test",
+      score: 150,
+      correctCount: 1,
+      totalQuestions: 1,
+      passed: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(base.collection("exams").get());
+  await assertSucceeds(base.collection("examResults").get());
+});

@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "AcademyProfile": {
+      "title": "Academy Profile",
+      "description": "Customizable branding and contact settings for the user's academy or educational center.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Academy or center display name." },
+        "tagline": { "type": "string", "description": "Short inspiring tagline or motto." },
+        "about": { "type": "string", "description": "Overview description of the academy." },
+        "phone": { "type": "string", "description": "Contact phone number." },
+        "address": { "type": "string", "description": "Physical address or branch info." },
+        "studentsCount": { "type": "integer", "description": "Displayed count of enrolled students." },
+        "heroImageKey": { "type": "string", "description": "Preset bundled hero image key." },
+        "heroImageUrl": { "type": "string", "description": "Optional HTTPS hero banner URL." },
+        "heroImageData": { "type": "string", "description": "Optional compressed Base64 JPEG thumbnail data." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "createdAt", "updatedAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Instructor profile belonging to the academy.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Full teacher name." },
+        "specialty": { "type": "string", "description": "Subject specialty or title." },
+        "bio": { "type": "string", "description": "Short teacher biography." },
+        "experienceYears": { "type": "integer", "description": "Years of teaching experience." },
+        "rating": { "type": "number", "description": "Average rating from 0 to 5." },
+        "avatarColorHex": { "type": "string", "description": "Hex accent color for fallback avatar." },
+        "imageKey": { "type": "string", "description": "Preset bundled image key." },
+        "imageUrl": { "type": "string", "description": "Optional HTTPS portrait URL." },
+        "imageData": { "type": "string", "description": "Optional compressed Base64 JPEG avatar data." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "specialty", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Educational course offered by the academy.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Course title." },
+        "description": { "type": "string", "description": "Course syllabus and description." },
+        "subject": { "type": "string", "description": "Academic subject category." },
+        "gradeLevel": { "type": "string", "description": "Target grade or stage." },
+        "teacherId": { "type": "string", "description": "Optional linked teacher document ID." },
+        "teacherName": { "type": "string", "description": "Instructor display name." },
+        "lessonsCount": { "type": "integer", "description": "Number of lessons in the course." },
+        "durationHours": { "type": "integer", "description": "Estimated duration in hours." },
+        "priceText": { "type": "string", "description": "Display price or free label." },
+        "featured": { "type": "boolean", "description": "Whether the course is highlighted on the home screen." },
+        "imageKey": { "type": "string", "description": "Preset bundled thumbnail key." },
+        "imageUrl": { "type": "string", "description": "Optional HTTPS cover image URL." },
+        "imageData": { "type": "string", "description": "Optional compressed Base64 JPEG cover data." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "subject", "createdAt", "updatedAt"]
+    },
+    "VideoLesson": {
+      "title": "Video Lesson",
+      "description": "Recorded lecture or explanation video linked to a course.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Video lesson title." },
+        "description": { "type": "string", "description": "Summary of lesson contents." },
+        "videoUrl": { "type": "string", "description": "External YouTube, Vimeo, or direct video URL." },
+        "courseId": { "type": "string", "description": "Optional linked course document ID." },
+        "courseTitle": { "type": "string", "description": "Linked course title." },
+        "teacherName": { "type": "string", "description": "Presenter name." },
+        "durationText": { "type": "string", "description": "Formatted video duration." },
+        "imageKey": { "type": "string", "description": "Preset bundled thumbnail key." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "videoUrl", "createdAt", "updatedAt"]
+    },
+    "GalleryPhoto": {
+      "title": "Gallery Photo",
+      "description": "Showcase photo from the academy halls, labs, events, or student honors.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Photo title." },
+        "category": { "type": "string", "description": "Photo album category." },
+        "caption": { "type": "string", "description": "Short caption." },
+        "imageKey": { "type": "string", "description": "Preset bundled photo key." },
+        "imageUrl": { "type": "string", "description": "Optional HTTPS image URL." },
+        "imageData": { "type": "string", "description": "Optional compressed Base64 JPEG image data." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "category", "createdAt", "updatedAt"]
+    },
+    "InteractiveExam": {
+      "title": "Interactive Exam",
+      "description": "Multiple-choice interactive quiz or exam with instant scoring and explanations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Exam title." },
+        "subject": { "type": "string", "description": "Subject or course name." },
+        "durationMinutes": { "type": "integer", "description": "Timer duration in minutes." },
+        "passingScore": { "type": "integer", "description": "Minimum passing percentage (0-100)." },
+        "questions": { "type": "array", "description": "Bounded list of multiple-choice questions (max 40)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "subject", "questions", "createdAt", "updatedAt"]
+    },
+    "ExamResult": {
+      "title": "Exam Result",
+      "description": "Recorded student attempt and score for an interactive exam.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "examId": { "type": "string", "description": "Exam document ID." },
+        "examTitle": { "type": "string", "description": "Exam display title." },
+        "studentName": { "type": "string", "description": "Student name entered before submitting." },
+        "score": { "type": "integer", "description": "Percentage score (0-100)." },
+        "correctCount": { "type": "integer", "description": "Number of correct answers." },
+        "totalQuestions": { "type": "integer", "description": "Total number of questions." },
+        "passed": { "type": "boolean", "description": "Whether score met the passing threshold." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "examId", "examTitle", "studentName", "score", "correctCount", "totalQuestions", "passed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AcademyProfile" },
+      "description": "Per-user academy profile settings (document id: academy)."
+    },
+    "/users/{userId}/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Per-user academy instructors."
+    },
+    "/users/{userId}/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Per-user academy courses."
+    },
+    "/users/{userId}/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoLesson" },
+      "description": "Per-user recorded video lessons."
+    },
+    "/users/{userId}/gallery/{photoId}": {
+      "schema": { "$ref": "#/entities/GalleryPhoto" },
+      "description": "Per-user academy photo gallery."
+    },
+    "/users/{userId}/exams/{examId}": {
+      "schema": { "$ref": "#/entities/InteractiveExam" },
+      "description": "Per-user interactive exams."
+    },
+    "/users/{userId}/examResults/{resultId}": {
+      "schema": { "$ref": "#/entities/ExamResult" },
+      "description": "Per-user recorded exam attempts and scores."
+    }
+  }
+}

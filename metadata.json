@@ -1,0 +1,6 @@
+{
+  "name": "منار أكاديمي",
+  "description": "تطبيق تفاعلي متكامل للأكاديمية والسنتر التعليمي يتيح تخصيص اسم الأكاديمية وإدارة المدرسين والكورسات والفيديوهات والصور والامتحانات التفاعلية عبر لوحة تحكم شاملة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

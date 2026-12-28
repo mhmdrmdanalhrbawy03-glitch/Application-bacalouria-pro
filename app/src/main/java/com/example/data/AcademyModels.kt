@@ -1,0 +1,161 @@
+package com.example.data
+
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+sealed interface UiState<out T> {
+    data object Loading : UiState<Nothing>
+    data class Success<T>(val data: T) : UiState<T>
+    data class Error(val message: String) : UiState<Nothing>
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AcademyProfile(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val name: String = "منار أكاديمي",
+    val tagline: String = "نصنع التميز التعليمي بأحدث الأساليب التفاعلية",
+    val about: String = "",
+    val phone: String = "",
+    val address: String = "",
+    val studentsCount: Long = 0L,
+    val heroImageKey: String = "hero",
+    val heroImageUrl: String = "",
+    val heroImageData: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class Teacher(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val name: String = "",
+    val specialty: String = "",
+    val bio: String = "",
+    val experienceYears: Long = 0L,
+    val rating: Double = 5.0,
+    val avatarColorHex: String = "#0D9488",
+    val imageKey: String = "math",
+    val imageUrl: String = "",
+    val imageData: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class Course(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val description: String = "",
+    val subject: String = "",
+    val gradeLevel: String = "",
+    val teacherId: String = "",
+    val teacherName: String = "",
+    val lessonsCount: Long = 0L,
+    val durationHours: Long = 0L,
+    val priceText: String = "",
+    val featured: Boolean = false,
+    val imageKey: String = "science",
+    val imageUrl: String = "",
+    val imageData: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class VideoLesson(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val description: String = "",
+    val videoUrl: String = "",
+    val courseId: String = "",
+    val courseTitle: String = "",
+    val teacherName: String = "",
+    val durationText: String = "",
+    val imageKey: String = "tech",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class GalleryPhoto(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val category: String = "قاعات",
+    val caption: String = "",
+    val imageKey: String = "hall",
+    val imageUrl: String = "",
+    val imageData: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ExamQuestion(
+    val prompt: String = "",
+    val options: List<String> = emptyList(),
+    val correctIndex: Long = 0L,
+    val explanation: String = ""
+)
+
+@Keep
+@IgnoreExtraProperties
+data class InteractiveExam(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val subject: String = "",
+    val durationMinutes: Long = 15L,
+    val passingScore: Long = 60L,
+    val questions: List<ExamQuestion> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ExamResult(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val examId: String = "",
+    val examTitle: String = "",
+    val studentName: String = "",
+    val score: Long = 0L,
+    val correctCount: Long = 0L,
+    val totalQuestions: Long = 1L,
+    val passed: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class ImagePreset(
+    val key: String,
+    val labelAr: String
+)
+
+object AcademyPresets {
+    val imagePresets = listOf(
+        ImagePreset("hero", "المكتبة الرئيسية"),
+        ImagePreset("hall", "القاعة الذكية"),
+        ImagePreset("science", "معمل العلوم"),
+        ImagePreset("math", "الرياضيات والهندسة"),
+        ImagePreset("tech", "الحاسب والتقنية")
+    )
+
+    val galleryCategories = listOf("قاعات", "معامل", "فعاليات", "تكريم")
+    val teacherColors = listOf("#0F2B46", "#0D9488", "#D97706", "#1E5280", "#0F766E", "#B45309")
+    val defaultSubjects = listOf("الرياضيات", "الفيزياء", "الكيمياء", "البرمجة", "اللغة الإنجليزية", "اللغة العربية")
+}
