@@ -132,6 +132,7 @@ import com.example.ui.theme.Sapphire900
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private data class NavDestination(
@@ -355,11 +356,22 @@ private fun AcademyMainContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Continuous automatic polling every 90 seconds so ALL users see new updates immediately without tapping "Check"
+    LaunchedEffect(appUpdateConfig?.githubRepo, appUpdateConfig?.apkUrl, appUpdateConfig?.autoCheckGitHub) {
+        if (appUpdateConfig?.autoCheckGitHub == false) return@LaunchedEffect
+        while (true) {
+            delay(90_000L)
+            recheckTrigger++
+        }
+    }
+
     val gitHubMandatoryUpdate = (gitHubCheckState as? GitHubUpdateCheckResult.UpdateAvailable)?.config
     val firestoreMandatoryUpdate = appUpdateConfig?.takeIf {
-        !isOwner && it.mandatory && BuildConfig.VERSION_CODE.toLong() < it.minRequiredVersionCode
+        it.mandatory &&
+            BuildConfig.VERSION_CODE.toLong() < it.minRequiredVersionCode &&
+            (!isOwner || it.apkUrl.trim().startsWith("https://"))
     }
-    // Prefer automatic GitHub Release update (applies to everyone immediately on successful push!)
+    // Prefer automatic GitHub Release update — shows immediately for ALL users the instant a release is live
     val mandatoryUpdate = gitHubMandatoryUpdate ?: firestoreMandatoryUpdate
     val isGitHubUpdate = gitHubMandatoryUpdate != null
 

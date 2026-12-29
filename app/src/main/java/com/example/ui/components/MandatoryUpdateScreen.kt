@@ -1,6 +1,12 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -49,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -199,14 +206,28 @@ fun MandatoryUpdateScreen(
                 }
             }
 
-            // Hero Icon
+            // Pulsing Hero Icon
+            val pulseTransition = rememberInfiniteTransition(label = "update_pulse")
+            val pulseScale by pulseTransition.animateFloat(
+                initialValue = 1f,
+                targetValue = 1.09f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1100, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "pulse_scale"
+            )
             Box(
                 modifier = Modifier
-                    .size(96.dp)
+                    .size(104.dp)
+                    .graphicsLayer {
+                        scaleX = pulseScale
+                        scaleY = pulseScale
+                    }
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
-                            listOf(Teal500.copy(alpha = 0.35f), Color.Transparent)
+                            listOf(Amber500.copy(alpha = 0.35f), Teal500.copy(alpha = 0.16f), Color.Transparent)
                         )
                     ),
                 contentAlignment = Alignment.Center
@@ -214,14 +235,16 @@ fun MandatoryUpdateScreen(
                 Surface(
                     shape = CircleShape,
                     color = Teal600,
-                    modifier = Modifier.size(72.dp)
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(2.dp, Amber500.copy(alpha = 0.7f)),
+                    modifier = Modifier.size(76.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.SystemUpdate,
                             contentDescription = "تحديث النظام",
                             tint = Color.White,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(40.dp)
                         )
                     }
                 }
@@ -263,7 +286,7 @@ fun MandatoryUpdateScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = null, tint = Amber500)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = Amber500)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("الإصدار المطلوب", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f))
                         Text(

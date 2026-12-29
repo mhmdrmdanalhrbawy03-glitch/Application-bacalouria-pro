@@ -513,6 +513,8 @@ class AcademyRepository(
                 "teacherName" to video.teacherName.trim().take(80),
                 "durationText" to video.durationText.trim().take(30),
                 "imageKey" to video.imageKey.ifBlank { "tech" }.take(30),
+                "thumbnailUrl" to video.thumbnailUrl.trim().take(500),
+                "mediaKind" to video.mediaKind.trim().ifBlank { "video" }.take(20),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (isUpdate) {

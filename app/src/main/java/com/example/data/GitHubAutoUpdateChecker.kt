@@ -211,6 +211,8 @@ object GitHubAutoUpdateChecker {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
+            .header("Cache-Control", "no-cache")
+            .header("Pragma", "no-cache")
             .header("User-Agent", "NoorAlQuran-Android/$installedVersionName")
             .build()
         client.newCall(request).execute().use { resp ->
@@ -224,6 +226,8 @@ object GitHubAutoUpdateChecker {
         val request = Request.Builder()
             .url("https://api.github.com/repos/$repo/releases?per_page=5")
             .header("Accept", "application/vnd.github+json")
+            .header("Cache-Control", "no-cache")
+            .header("Pragma", "no-cache")
             .header("User-Agent", "NoorAlQuran-Android/$installedVersionName")
             .build()
         return runCatching {

@@ -35,7 +35,9 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
 class AdhanStopReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         AdhanAudioManager.stop()
+        AdhkarAudioManager.stop()
         context.getSystemService(NotificationManager::class.java)?.cancel(5100)
+        context.getSystemService(NotificationManager::class.java)?.cancel(5200)
     }
 }
 
@@ -56,7 +58,13 @@ class AdhkarReminderReceiver : BroadcastReceiver() {
             }
         }
 
-        AdhanNotifier.postAdhkarNotification(context, title, body, settings.speakAdhkarVoice)
+        AdhanNotifier.postAdhkarNotification(
+            context = context,
+            title = title,
+            body = body,
+            speakVoice = settings.speakAdhkarVoice,
+            kind = kind
+        )
         AdhanAlarmScheduler.rescheduleAll(context)
     }
 }
@@ -150,7 +158,13 @@ object AdhanNotifier {
         }
     }
 
-    fun postAdhkarNotification(context: Context, title: String, body: String, speakVoice: Boolean) {
+    fun postAdhkarNotification(
+        context: Context,
+        title: String,
+        body: String,
+        speakVoice: Boolean,
+        kind: String = "periodic"
+    ) {
         AdhanAlarmScheduler.ensureChannels(context)
         val openIntent = PendingIntent.getActivity(
             context,
@@ -161,6 +175,13 @@ object AdhanNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val stopIntent = PendingIntent.getBroadcast(
+            context,
+            98,
+            Intent(context, AdhanStopReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         if (hasNotificationPermission(context)) {
             val notif = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_ADHKAR)
                 .setSmallIcon(R.mipmap.ic_launcher)
@@ -168,7 +189,10 @@ object AdhanNotifier {
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setSilent(speakVoice && (kind == "morning" || kind == "evening"))
                 .setAutoCancel(true)
+                .setDeleteIntent(stopIntent)
+                .addAction(android.R.drawable.ic_media_pause, "إيقاف الصوت", stopIntent)
                 .setContentIntent(openIntent)
                 .build()
 
@@ -176,7 +200,18 @@ object AdhanNotifier {
         }
 
         if (speakVoice) {
-            speakArabicOnce(context.applicationContext, body)
+            if (kind == "morning" || kind == "evening") {
+                val track = AdhkarAudioCatalog.primaryTrackForCategory(
+                    if (kind == "morning") "أذكار الصباح" else "أذكار المساء"
+                )
+                AdhkarAudioManager.playTrack(
+                    context = context.applicationContext,
+                    track = track,
+                    onError = { speakArabicOnce(context.applicationContext, body) }
+                )
+            } else {
+                speakArabicOnce(context.applicationContext, body)
+            }
         }
     }
 

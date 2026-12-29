@@ -156,6 +156,8 @@ service cloud.firestore {
         isOptionalString(data, 'teacherName', 80) &&
         isOptionalString(data, 'durationText', 30) &&
         isOptionalString(data, 'imageKey', 30) &&
+        isOptionalString(data, 'thumbnailUrl', 500) &&
+        isOptionalString(data, 'mediaKind', 20) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -345,6 +347,7 @@ service cloud.firestore {
           incoming().keys().hasOnly([
             'userId', 'title', 'description', 'videoUrl', 'courseId',
             'courseTitle', 'teacherName', 'durationText', 'imageKey',
+            'thumbnailUrl', 'mediaKind',
             'createdAt', 'updatedAt'
           ]) &&
           incoming().userId == request.auth.uid &&
@@ -355,6 +358,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'description', 'videoUrl', 'courseId',
             'courseTitle', 'teacherName', 'durationText', 'imageKey',
+            'thumbnailUrl', 'mediaKind',
             'updatedAt'
           ]);
         allow delete: if isStaff() && academyId == 'main' && isValidId(videoId);
