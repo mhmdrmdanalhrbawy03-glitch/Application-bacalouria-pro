@@ -119,6 +119,13 @@ import com.example.data.GitHubUpdateCheckResult
 import com.example.ui.screens.AdhkarAndTasbihScreen
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.QuranMushafScreen
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsActive
+import com.example.data.BuiltInQuranContent
+import com.example.ui.components.UpdateCenterSheet
+import com.example.ui.screens.PrayerAndAdhanScreen
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Sapphire900
 import com.google.firebase.auth.FirebaseAuth
@@ -135,16 +142,16 @@ private data class NavDestination(
 
 private val studentDestinations = listOf(
     NavDestination(0, "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home),
-    NavDestination(6, "المصحف", Icons.Rounded.MenuBook, Icons.Outlined.MenuBook),
-    NavDestination(1, "الدروس", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories),
+    NavDestination(6, "المصحف", Icons.AutoMirrored.Rounded.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
+    NavDestination(8, "الأذان", Icons.Rounded.NotificationsActive, Icons.Outlined.NotificationsActive),
     NavDestination(7, "الأذكار", Icons.Rounded.Spa, Icons.Outlined.Spa),
-    NavDestination(5, "المساعد", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome)
+    NavDestination(1, "الدروس", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories)
 )
 
 private val staffDestinations = listOf(
     NavDestination(0, "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home),
-    NavDestination(6, "المصحف", Icons.Rounded.MenuBook, Icons.Outlined.MenuBook),
-    NavDestination(1, "الدروس", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories),
+    NavDestination(6, "المصحف", Icons.AutoMirrored.Rounded.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
+    NavDestination(8, "الأذان", Icons.Rounded.NotificationsActive, Icons.Outlined.NotificationsActive),
     NavDestination(7, "الأذكار", Icons.Rounded.Spa, Icons.Outlined.Spa),
     NavDestination(4, "الإدارة", Icons.Rounded.DashboardCustomize, Icons.Outlined.DashboardCustomize)
 )
@@ -275,12 +282,29 @@ private fun AcademyMainContent(
     }
 
     val profile: AcademyProfile? = (profileState as? UiState.Success)?.data
-    val teachers: List<Teacher> = (teachersState as? UiState.Success)?.data ?: emptyList()
-    val courses: List<Course> = (coursesState as? UiState.Success)?.data ?: emptyList()
-    val videos: List<VideoLesson> = (videosState as? UiState.Success)?.data ?: emptyList()
+    val rawTeachers: List<Teacher> = (teachersState as? UiState.Success)?.data ?: emptyList()
+    val rawCourses: List<Course> = (coursesState as? UiState.Success)?.data ?: emptyList()
+    val rawVideos: List<VideoLesson> = (videosState as? UiState.Success)?.data ?: emptyList()
     val materials: List<StudyMaterial> = (materialsState as? UiState.Success)?.data ?: emptyList()
-    val gallery: List<GalleryPhoto> = (galleryState as? UiState.Success)?.data ?: emptyList()
-    val exams: List<InteractiveExam> = (examsState as? UiState.Success)?.data ?: emptyList()
+    val rawGallery: List<GalleryPhoto> = (galleryState as? UiState.Success)?.data ?: emptyList()
+    val rawExams: List<InteractiveExam> = (examsState as? UiState.Success)?.data ?: emptyList()
+
+    // Merge Firestore content with complete built-in Quran library (Firestore overrides matching IDs)
+    val teachers: List<Teacher> = remember(rawTeachers) {
+        (rawTeachers + BuiltInQuranContent.teachers).distinctBy { it.id }
+    }
+    val courses: List<Course> = remember(rawCourses) {
+        (rawCourses + BuiltInQuranContent.courses).distinctBy { it.id }
+    }
+    val videos: List<VideoLesson> = remember(rawVideos) {
+        (rawVideos + BuiltInQuranContent.videos).distinctBy { it.id }
+    }
+    val gallery: List<GalleryPhoto> = remember(rawGallery) {
+        (rawGallery + BuiltInQuranContent.gallery).distinctBy { it.id }
+    }
+    val exams: List<InteractiveExam> = remember(rawExams) {
+        (rawExams + BuiltInQuranContent.exams).distinctBy { it.id }
+    }
     val results: List<ExamResult> = (resultsState as? UiState.Success)?.data ?: emptyList()
     val accessCodes: List<AccessCode> = (accessCodesState as? UiState.Success)?.data ?: emptyList()
     val enrollments: List<CourseEnrollment> = (enrollmentsState as? UiState.Success)?.data ?: emptyList()
@@ -363,6 +387,7 @@ private fun AcademyMainContent(
     val destinations = if (isStaff) staffDestinations else studentDestinations
     var currentTab by remember { mutableIntStateOf(0) }
     var previousTabBeforeAi by remember { mutableIntStateOf(0) }
+    var coursesInitialSubTab by remember { mutableIntStateOf(0) }
 
     // If a user is demoted from Admin to Student live, immediately exit the Control Panel
     LaunchedEffect(isStaff) {
@@ -403,6 +428,7 @@ private fun AcademyMainContent(
         var playingVideo by remember { mutableStateOf<VideoLesson?>(null) }
         var viewingMaterial by remember { mutableStateOf<StudyMaterial?>(null) }
         var showAccountSheet by remember { mutableStateOf(false) }
+        var showUpdateCenter by remember { mutableStateOf(false) }
 
         // Staff Editor Sheets & Dialogs
         var showProfileSheet by remember { mutableStateOf(false) }
@@ -430,7 +456,7 @@ private fun AcademyMainContent(
                 contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 floatingActionButton = {
-                    if (isStaff && currentTab != 5) {
+                    if (currentTab != 5 && currentTab != 6) {
                         FloatingActionButton(
                             onClick = {
                                 previousTabBeforeAi = currentTab
@@ -439,7 +465,7 @@ private fun AcademyMainContent(
                             containerColor = Sapphire900,
                             contentColor = Amber500,
                             elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
-                            modifier = Modifier.testTag("staff_ai_fab")
+                            modifier = Modifier.testTag("ai_assistant_fab")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
@@ -542,7 +568,12 @@ private fun AcademyMainContent(
                                         currentTab = 5
                                     },
                                     onOpenQuran = { currentTab = 6 },
-                                    onOpenAdhkar = { currentTab = 7 }
+                                    onOpenAdhkar = { currentTab = 7 },
+                                    onOpenPrayerAndAdhan = { currentTab = 8 },
+                                    onOpenLessons = {
+                                        coursesInitialSubTab = 3
+                                        currentTab = 1
+                                    }
                                 )
 
                                 1 -> CoursesAndVideosScreen(
@@ -550,6 +581,8 @@ private fun AcademyMainContent(
                                     videos = videos,
                                     materials = materials,
                                     enrollments = enrollments,
+                                    initialSubTab = coursesInitialSubTab,
+                                    onConsumeInitialSubTab = { coursesInitialSubTab = 0 },
                                     onOpenVideo = { playingVideo = it },
                                     onOpenMaterial = { viewingMaterial = it },
                                     onRedeemCourse = { redeemingCourse = it },
@@ -679,7 +712,15 @@ private fun AcademyMainContent(
                                     }
                                 )
 
-                                7 -> AdhkarAndTasbihScreen()
+                                7 -> AdhkarAndTasbihScreen(
+                                    onOpenPrayerAndAdhan = { currentTab = 8 }
+                                )
+
+                                8 -> PrayerAndAdhanScreen(
+                                    onFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
+                                )
                             }
                         }
                     }
@@ -695,8 +736,18 @@ private fun AcademyMainContent(
                 enrolledCount = enrollments.size,
                 examsCount = results.size,
                 onOpenControlPanel = if (isStaff) ({ currentTab = 4 }) else null,
+                onOpenUpdateCenter = { showUpdateCenter = true },
                 onSignOut = { signOutUser(context, credentialManager, scope) },
                 onDismiss = { showAccountSheet = false }
+            )
+        }
+
+        if (showUpdateCenter) {
+            UpdateCenterSheet(
+                appUpdateConfig = appUpdateConfig,
+                currentCheckState = gitHubCheckState,
+                onRefreshCheck = { recheckTrigger++ },
+                onDismiss = { showUpdateCenter = false }
             )
         }
 

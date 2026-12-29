@@ -13,8 +13,14 @@ data class QuranReciter(
     val id: String,
     val nameAr: String,
     val styleAr: String,
-    val cdnFolder: String
+    val cdnFolder: String,
+    val countryAr: String = ""
 )
+
+enum class QuranTafsirEdition(val apiSlug: String, val labelAr: String, val filePrefix: String) {
+    MUYASSAR("ar.muyassar", "التفسير الميسر", "muyassar"),
+    JALALAYN("ar.jalalayn", "تفسير الجلالين", "jalalayn")
+}
 
 data class QuranSurahSummary(
     val number: Int,
@@ -32,9 +38,15 @@ data class QuranAyah(
     val globalNumber: Int,
     val textUthmani: String,
     val tafsirMuyassar: String,
+    val tafsirJalalayn: String = "",
     val juz: Int,
     val page: Int
-)
+) {
+    fun tafsirFor(edition: QuranTafsirEdition): String = when (edition) {
+        QuranTafsirEdition.MUYASSAR -> tafsirMuyassar.ifBlank { tafsirJalalayn }
+        QuranTafsirEdition.JALALAYN -> tafsirJalalayn.ifBlank { tafsirMuyassar }
+    }
+}
 
 data class QuranSurahContent(
     val summary: QuranSurahSummary,
@@ -48,15 +60,24 @@ data class QuranBookmark(
 )
 
 object QuranReciters {
+    /**
+     * Verified public AlQuran Cloud / cdn.islamic.network 128kbps MP3 reciter slugs.
+     */
     val all: List<QuranReciter> = listOf(
-        QuranReciter("ar.alafasy", "مشاري راشد العفاسي", "مرتل", "ar.alafasy"),
-        QuranReciter("ar.abdulbasitmurattal", "عبد الباسط عبد الصمد", "مرتل", "ar.abdulbasitmurattal"),
-        QuranReciter("ar.husary", "محمود خليل الحصري", "مرتل", "ar.husary"),
-        QuranReciter("ar.minshawi", "محمد صديق المنشاوي", "مرتل", "ar.minshawi"),
-        QuranReciter("ar.mahermuaiqly", "ماهر المعيقلي", "مرتل", "ar.mahermuaiqly"),
-        QuranReciter("ar.shaatree", "أبو بكر الشاطري", "مرتل", "ar.shaatree"),
-        QuranReciter("ar.sudais", "عبد الرحمن السديس", "مرتل", "ar.sudais")
+        QuranReciter("ar.alafasy", "مشاري راشد العفاسي", "مرتل", "ar.alafasy", "الكويت"),
+        QuranReciter("ar.abdulbasitmurattal", "عبد الباسط عبد الصمد", "مرتل", "ar.abdulbasitmurattal", "مصر"),
+        QuranReciter("ar.husary", "محمود خليل الحصري", "مرتل", "ar.husary", "مصر"),
+        QuranReciter("ar.minshawi", "محمد صديق المنشاوي", "مرتل", "ar.minshawi", "مصر"),
+        QuranReciter("ar.mahermuaiqly", "ماهر المعيقلي", "مرتل", "ar.mahermuaiqly", "السعودية"),
+        QuranReciter("ar.abdurrahmaansudais", "عبد الرحمن السديس", "مرتل", "ar.abdurrahmaansudais", "السعودية"),
+        QuranReciter("ar.saoodshuraym", "سعود الشريم", "مرتل", "ar.saoodshuraym", "السعودية"),
+        QuranReciter("ar.shaatree", "أبو بكر الشاطري", "مرتل", "ar.shaatree", "السعودية"),
+        QuranReciter("ar.ahmedajamy", "أحمد بن علي العجمي", "مرتل", "ar.ahmedajamy", "السعودية"),
+        QuranReciter("ar.hanirifai", "هاني الرفاعي", "مرتل", "ar.hanirifai", "السعودية"),
+        QuranReciter("ar.hudhaify", "علي بن عبد الرحمن الحذيفي", "مرتل", "ar.hudhaify", "السعودية")
     )
+
+    fun byId(id: String): QuranReciter? = all.firstOrNull { it.id == id }
 
     fun fullSurahAudioUrl(reciter: QuranReciter, surahNumber: Int): String =
         "https://cdn.islamic.network/quran/audio-surah/128/${reciter.cdnFolder}/$surahNumber.mp3"
@@ -66,7 +87,7 @@ object QuranReciters {
 }
 
 /**
- * Fetches real Uthmani Quran text, Tafsir Al-Muyassar, and full Surah audio URLs
+ * Fetches real Uthmani Quran text, Tafsir Al-Muyassar & Tafsir Al-Jalalayn, and full Surah audio URLs
  * from AlQuran Cloud API with local file caching for fast offline re-reading.
  */
 object QuranRepository {
@@ -76,11 +97,12 @@ object QuranRepository {
     private const val KEY_BOOKMARK_AYAH = "bookmark_ayah"
     private const val KEY_FONT_SP = "mushaf_font_sp"
     private const val KEY_RECITER_ID = "selected_reciter_id"
+    private const val KEY_TAFSIR_EDITION = "selected_tafsir_edition"
 
-    private val client: OkHttpClient by lazy {
+    internal val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)
             .build()
     }
@@ -117,7 +139,6 @@ object QuranRepository {
     ): Result<QuranSurahContent> = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, "quran_cache/surah").apply { mkdirs() }
         val textCache = File(dir, "uthmani_${summary.number}.json")
-        val tafsirCache = File(dir, "muyassar_${summary.number}.json")
         try {
             val uthmaniJson = if (textCache.exists() && textCache.length() > 200L) {
                 textCache.readText()
@@ -127,26 +148,8 @@ object QuranRepository {
                 raw
             }
 
-            val tafsirJson = runCatching {
-                if (tafsirCache.exists() && tafsirCache.length() > 200L) {
-                    tafsirCache.readText()
-                } else {
-                    val raw = fetchString("https://api.alquran.cloud/v1/surah/${summary.number}/ar.muyassar")
-                    tafsirCache.writeText(raw)
-                    raw
-                }
-            }.getOrNull()
-
-            val tafsirMap = mutableMapOf<Int, String>()
-            if (!tafsirJson.isNullOrBlank()) {
-                val tArr = JSONObject(tafsirJson).optJSONObject("data")?.optJSONArray("ayahs")
-                if (tArr != null) {
-                    for (i in 0 until tArr.length()) {
-                        val obj = tArr.optJSONObject(i) ?: continue
-                        tafsirMap[obj.optInt("numberInSurah")] = obj.optString("text").trim()
-                    }
-                }
-            }
+            val muyassarMap = fetchTafsirMap(dir, summary.number, QuranTafsirEdition.MUYASSAR)
+            val jalalaynMap = fetchTafsirMap(dir, summary.number, QuranTafsirEdition.JALALAYN)
 
             val uArr = JSONObject(uthmaniJson).optJSONObject("data")?.optJSONArray("ayahs")
                 ?: return@withContext Result.failure(IllegalStateException("تعذّر قراءة آيات السورة."))
@@ -160,7 +163,8 @@ object QuranRepository {
                         numberInSurah = numInSurah,
                         globalNumber = obj.optInt("number", numInSurah),
                         textUthmani = obj.optString("text").trim(),
-                        tafsirMuyassar = tafsirMap[numInSurah].orEmpty(),
+                        tafsirMuyassar = muyassarMap[numInSurah].orEmpty(),
+                        tafsirJalalayn = jalalaynMap[numInSurah].orEmpty(),
                         juz = obj.optInt("juz", 1),
                         page = obj.optInt("page", 1)
                     )
@@ -170,6 +174,40 @@ object QuranRepository {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private fun fetchTafsirMap(
+        dir: File,
+        surahNumber: Int,
+        edition: QuranTafsirEdition
+    ): Map<Int, String> {
+        val cache = File(dir, "${edition.filePrefix}_$surahNumber.json")
+        val json = runCatching {
+            if (cache.exists() && cache.length() > 200L) {
+                cache.readText()
+            } else {
+                val raw = fetchString("https://api.alquran.cloud/v1/surah/$surahNumber/${edition.apiSlug}")
+                cache.writeText(raw)
+                raw
+            }
+        }.getOrNull() ?: return emptyMap()
+
+        val map = mutableMapOf<Int, String>()
+        runCatching {
+            val tArr = JSONObject(json).optJSONObject("data")?.optJSONArray("ayahs") ?: return@runCatching
+            for (i in 0 until tArr.length()) {
+                val obj = tArr.optJSONObject(i) ?: continue
+                map[obj.optInt("numberInSurah")] = obj.optString("text").trim()
+            }
+        }
+        return map
+    }
+
+    fun isSurahTextCached(context: Context, surahNumber: Int): Boolean {
+        val dir = File(context.filesDir, "quran_cache/surah")
+        val text = File(dir, "uthmani_$surahNumber.json")
+        val muyassar = File(dir, "muyassar_$surahNumber.json")
+        return text.exists() && text.length() > 200L && muyassar.exists() && muyassar.length() > 200L
     }
 
     private fun fetchString(url: String): String {
@@ -243,5 +281,17 @@ object QuranRepository {
         val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_RECITER_ID, null)
         return QuranReciters.all.firstOrNull { it.id == saved } ?: QuranReciters.all.first()
+    }
+
+    fun saveTafsirEdition(context: Context, edition: QuranTafsirEdition) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_TAFSIR_EDITION, edition.apiSlug)
+            .apply()
+    }
+
+    fun getTafsirEdition(context: Context): QuranTafsirEdition {
+        val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_TAFSIR_EDITION, null)
+        return QuranTafsirEdition.entries.firstOrNull { it.apiSlug == saved } ?: QuranTafsirEdition.MUYASSAR
     }
 }

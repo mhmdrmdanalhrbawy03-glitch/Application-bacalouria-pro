@@ -1,0 +1,193 @@
+package com.example.prayer
+
+import android.Manifest
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+import com.example.data.AdhkarData
+import java.util.Locale
+
+class AdhanAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        AdhanAlarmScheduler.ensureChannels(context)
+        val prayerKey = intent.getStringExtra(AdhanAlarmScheduler.EXTRA_PRAYER_KEY)
+        val prayer = PrayerType.entries.firstOrNull { it.key == prayerKey } ?: PrayerType.FAJR
+        val settings = PrayerPrefs.load(context)
+
+        AdhanNotifier.postAdhanNotification(context, prayer, settings.speakAdhanVoice)
+        // Always schedule the next prayer alarm so Adhan keeps working continuously
+        AdhanAlarmScheduler.scheduleNextAdhan(context, settings)
+    }
+}
+
+class AdhkarReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        AdhanAlarmScheduler.ensureChannels(context)
+        val kind = intent.getStringExtra(AdhanAlarmScheduler.EXTRA_DHIKR_KIND) ?: "periodic"
+        val settings = PrayerPrefs.load(context)
+
+        val (title, body) = when (kind) {
+            "morning" -> "أذكار الصباح" to "حان وقت أذكار الصباح — حصّن يومك بذكر الله وآية الكرسي."
+            "evening" -> "أذكار المساء" to "حان وقت أذكار المساء — طمئن قلبك بذكر الله قبل غروب الشمس."
+            else -> {
+                val pool = AdhkarData.all
+                val idx = PrayerPrefs.nextDhikrIndex(context, pool.size)
+                val item = pool[idx]
+                "تذكير بذكر الله • ${item.category}" to item.text
+            }
+        }
+
+        AdhanNotifier.postAdhkarNotification(context, title, body, settings.speakAdhkarVoice)
+        AdhanAlarmScheduler.rescheduleAll(context)
+    }
+}
+
+class BootRescheduleReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED
+        ) {
+            runCatching { AdhanAlarmScheduler.ensureChannelsAndSchedule(context) }
+        }
+    }
+}
+
+object AdhanNotifier {
+    private const val NOTIF_ADHAN_ID = 5100
+    private const val NOTIF_ADHKAR_ID = 5200
+
+    private var activeTts: TextToSpeech? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun hasNotificationPermission(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+
+    fun postAdhanNotification(context: Context, prayer: PrayerType, speakVoice: Boolean) {
+        AdhanAlarmScheduler.ensureChannels(context)
+        val openIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+        val title = "حان الآن موعد أذان ${prayer.labelAr}"
+        val body = "الله أكبر، الله أكبر • حيّ على الصلاة، حيّ على الفلاح."
+
+        if (hasNotificationPermission(context)) {
+            val notif = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_ADHAN)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setSound(alarmUri)
+                .setAutoCancel(true)
+                .setContentIntent(openIntent)
+                .build()
+
+            context.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ADHAN_ID, notif)
+        }
+
+        if (speakVoice) {
+            speakArabicOnce(
+                context.applicationContext,
+                "الله أكبر، الله أكبر. حان الآن موعد أذان ${prayer.labelAr}."
+            )
+        }
+    }
+
+    fun postAdhkarNotification(context: Context, title: String, body: String, speakVoice: Boolean) {
+        AdhanAlarmScheduler.ensureChannels(context)
+        val openIntent = PendingIntent.getActivity(
+            context,
+            1,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        if (hasNotificationPermission(context)) {
+            val notif = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_ADHKAR)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .setContentIntent(openIntent)
+                .build()
+
+            context.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ADHKAR_ID, notif)
+        }
+
+        if (speakVoice) {
+            speakArabicOnce(context.applicationContext, body)
+        }
+    }
+
+    fun speakArabicOnce(context: Context, text: String) {
+        mainHandler.post {
+            runCatching {
+                activeTts?.stop()
+                activeTts?.shutdown()
+                activeTts = null
+                var ttsRef: TextToSpeech? = null
+                ttsRef = TextToSpeech(context.applicationContext) { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        val tts = ttsRef ?: return@TextToSpeech
+                        val locale = Locale.forLanguageTag("ar")
+                        tts.language = locale
+                        tts.setSpeechRate(0.9f)
+                        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "noor_alert_${System.currentTimeMillis()}")
+                        mainHandler.postDelayed({
+                            runCatching {
+                                if (activeTts === tts) {
+                                    tts.stop()
+                                    tts.shutdown()
+                                    activeTts = null
+                                }
+                            }
+                        }, 18_000L)
+                    }
+                }
+                activeTts = ttsRef
+            }
+        }
+    }
+
+    fun triggerTestAdhan(context: Context, nextPrayer: PrayerType) {
+        postAdhanNotification(context, nextPrayer, speakVoice = true)
+    }
+
+    fun triggerTestDhikr(context: Context) {
+        val pool = AdhkarData.all
+        val item = pool[PrayerPrefs.nextDhikrIndex(context, pool.size)]
+        postAdhkarNotification(context, "تذكير بذكر الله • ${item.category}", item.text, speakVoice = true)
+    }
+}

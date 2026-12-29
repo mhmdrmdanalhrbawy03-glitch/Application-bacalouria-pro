@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +59,7 @@ fun UserAccountSheet(
     enrolledCount: Int,
     examsCount: Int,
     onOpenControlPanel: (() -> Unit)?,
+    onOpenUpdateCenter: (() -> Unit)? = null,
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -230,6 +232,27 @@ fun UserAccountSheet(
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            if (onOpenUpdateCenter != null) {
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenUpdateCenter()
+                    },
+                    border = BorderStroke(1.dp, Teal600.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Teal600),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("account_open_update_center_button")
+                ) {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("التحديثات ومزامنة المحتوى (نسخة على نسخة)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             OutlinedButton(

@@ -74,12 +74,22 @@ import com.example.ui.components.AnimatedAvailableTeachersHeader
 import com.example.ui.components.AnnouncementTicker
 import com.example.ui.components.TeacherQuickSheet
 import com.example.ui.components.TopSectionHeader
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.platform.LocalContext
+import com.example.data.BuiltInQuranContent
+import com.example.data.QuranReciters
+import com.example.prayer.PrayerPrefs
+import com.example.prayer.PrayerTimesCalculator
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
 import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.Teal600
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -107,8 +117,27 @@ fun HomeScreen(
     onRedeemCourse: (Course) -> Unit,
     onOpenAiAssistant: () -> Unit = {},
     onOpenQuran: () -> Unit = {},
-    onOpenAdhkar: () -> Unit = {}
+    onOpenAdhkar: () -> Unit = {},
+    onOpenPrayerAndAdhan: () -> Unit = {},
+    onOpenLessons: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val prayerSettings = remember(context) { PrayerPrefs.load(context) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+    val nextPrayerInfo = remember(nowMillis / 1000L, prayerSettings) {
+        PrayerTimesCalculator.nextObligatoryPrayer(
+            nowMillis = nowMillis,
+            latitude = prayerSettings.effectiveLat,
+            longitude = prayerSettings.effectiveLng,
+            method = prayerSettings.method
+        )
+    }
     val isStaff = userRole == AppRoles.ROLE_OWNER || userRole == AppRoles.ROLE_ADMIN
     val academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن"
     val academyTagline = profile?.tagline?.takeIf { it.isNotBlank() }
@@ -334,9 +363,64 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             HeroStatPill("114 سورة")
-                            HeroStatPill("7 قرّاء")
-                            HeroStatPill("${courses.size} دورة")
+                            HeroStatPill("${QuranReciters.all.size} قارئاً")
+                            HeroStatPill("أذان وأذكار")
                         }
+                    }
+                }
+            }
+        }
+
+        // 2.5 Live Next Prayer & Adhan Banner
+        item {
+            Surface(
+                onClick = onOpenPrayerAndAdhan,
+                shape = RoundedCornerShape(18.dp),
+                color = Sapphire800,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 860.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("home_next_prayer_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Amber500.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = Amber500, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "الأذان القادم: ${nextPrayerInfo.type.labelAr}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = prayerSettings.locationLabelAr,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.72f)
+                            )
+                        }
+                    }
+                    Surface(shape = RoundedCornerShape(10.dp), color = Amber500) {
+                        Text(
+                            text = formatCountdown(nextPrayerInfo.remainingMillis),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Sapphire900,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
                     }
                 }
             }
@@ -352,10 +436,47 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 QuickActionTile("المصحف", Icons.Rounded.MenuBook, Sapphire800, onOpenQuran, Modifier.weight(1f))
+                QuickActionTile("الأذان", Icons.Rounded.NotificationsActive, Amber600, onOpenPrayerAndAdhan, Modifier.weight(1f))
                 QuickActionTile("الأذكار", Icons.Rounded.Spa, Teal600, onOpenAdhkar, Modifier.weight(1f))
-                QuickActionTile("الدروس", Icons.Rounded.AutoStories, Amber600, onNavigateCourses, Modifier.weight(1f))
-                QuickActionTile("الاختبارات", Icons.Rounded.Quiz, SuccessGreen, onNavigateExams, Modifier.weight(1f))
+                QuickActionTile("دروس وعبر", Icons.Rounded.Lightbulb, SuccessGreen, onOpenLessons, Modifier.weight(1f))
             }
+        }
+
+        // 3.2 Lessons & Reflections Preview Strip
+        item {
+            TopSectionHeader(
+                title = "دروس وعبر وقصص القرآن",
+                actionLabel = "كل الدروس",
+                onActionClick = onOpenLessons,
+                modifier = Modifier
+                    .widthIn(max = 860.dp)
+                    .padding(horizontal = 16.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 860.dp)
+            ) {
+                itemsIndexed(BuiltInQuranContent.lessonsAndReflections.take(5), key = { _, l -> l.id }) { _, lesson ->
+                    Surface(
+                        onClick = onOpenLessons,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, Amber600.copy(alpha = 0.42f)),
+                        modifier = Modifier.width(240.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(lesson.category, style = MaterialTheme.typography.labelSmall, color = Teal600, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(lesson.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(lesson.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
         // 3.5 Spotlight AI Assistant Card

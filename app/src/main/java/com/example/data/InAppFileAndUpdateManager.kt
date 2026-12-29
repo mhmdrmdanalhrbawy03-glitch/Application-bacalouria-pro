@@ -2,6 +2,8 @@ package com.example.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -15,6 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -29,6 +32,11 @@ sealed interface DownloadState {
     data class Failed(val message: String) : DownloadState
 }
 
+sealed interface ApkValidationResult {
+    data class Ready(val newVersionName: String, val newVersionCode: Long) : ApkValidationResult
+    data class Invalid(val reasonAr: String) : ApkValidationResult
+}
+
 enum class VideoSourceType {
     DIRECT_STREAM,
     YOUTUBE_EMBED,
@@ -39,7 +47,13 @@ enum class VideoSourceType {
 data class ResolvedVideoSource(
     val type: VideoSourceType,
     val playableUrl: String
-)
+) {
+    val isAudioOnlyStream: Boolean
+        get() {
+            val pathPart = playableUrl.lowercase(Locale.US).substringBefore('?').substringBefore('#')
+            return pathPart.endsWith(".mp3") || pathPart.endsWith(".m4a") || pathPart.endsWith(".aac") || pathPart.endsWith(".ogg")
+        }
+}
 
 object VideoUrlHelper {
     fun resolve(rawUrl: String): ResolvedVideoSource {
@@ -51,20 +65,17 @@ object VideoUrlHelper {
         }
         val lower = safeUrl.lowercase(Locale.US)
 
-        // Direct video & audio streams played natively via Media3 ExoPlayer
-        val directExtensions = listOf(".mp4", ".m3u8", ".webm", ".mkv", ".mov", ".3gp", ".mpd", ".mp3", ".m4a", ".aac")
+        val directExtensions = listOf(".mp4", ".m3u8", ".webm", ".mkv", ".mov", ".3gp", ".mpd", ".mp3", ".m4a", ".aac", ".ogg")
         val pathPart = lower.substringBefore('?').substringBefore('#')
         if (directExtensions.any { pathPart.endsWith(it) }) {
             return ResolvedVideoSource(VideoSourceType.DIRECT_STREAM, safeUrl)
         }
 
-        // YouTube URLs -> embed player URL
         extractYouTubeId(safeUrl)?.let { videoId ->
             val embed = "https://www.youtube.com/embed/$videoId?playsinline=1&rel=0&modestbranding=1&autoplay=1"
             return ResolvedVideoSource(VideoSourceType.YOUTUBE_EMBED, embed)
         }
 
-        // Vimeo URLs -> embed player URL
         extractVimeoId(safeUrl)?.let { vimeoId ->
             val embed = "https://player.vimeo.com/video/$vimeoId?autoplay=1&title=0&byline=0"
             return ResolvedVideoSource(VideoSourceType.VIMEO_EMBED, embed)
@@ -73,46 +84,38 @@ object VideoUrlHelper {
         return ResolvedVideoSource(VideoSourceType.WEB_PAGE, safeUrl)
     }
 
-    private fun extractYouTubeId(url: String): String? {
-        return try {
-            val uri = java.net.URI(url)
-            val host = uri.host?.lowercase(Locale.US).orEmpty()
-            val path = uri.path.orEmpty()
-            val query = uri.rawQuery.orEmpty()
-            when {
-                host.contains("youtu.be") -> path.trim('/').substringBefore('/').takeIf { it.length >= 6 }
-                host.contains("youtube.com") || host.contains("youtube-nocookie.com") -> {
-                    when {
-                        path.startsWith("/embed/") ->
-                            path.removePrefix("/embed/").substringBefore('/').takeIf { it.length >= 6 }
-                        path.startsWith("/shorts/") ->
-                            path.removePrefix("/shorts/").substringBefore('/').takeIf { it.length >= 6 }
-                        else -> query.split('&')
-                            .firstOrNull { it.startsWith("v=") }
-                            ?.removePrefix("v=")
-                            ?.substringBefore('#')
-                            ?.takeIf { it.length >= 6 }
-                    }
+    private fun extractYouTubeId(url: String): String? = try {
+        val uri = java.net.URI(url)
+        val host = uri.host?.lowercase(Locale.US).orEmpty()
+        val path = uri.path.orEmpty()
+        val query = uri.rawQuery.orEmpty()
+        when {
+            host.contains("youtu.be") -> path.trim('/').substringBefore('/').takeIf { it.length >= 6 }
+            host.contains("youtube.com") || host.contains("youtube-nocookie.com") -> {
+                when {
+                    path.startsWith("/embed/") -> path.removePrefix("/embed/").substringBefore('/').takeIf { it.length >= 6 }
+                    path.startsWith("/shorts/") -> path.removePrefix("/shorts/").substringBefore('/').takeIf { it.length >= 6 }
+                    else -> query.split('&')
+                        .firstOrNull { it.startsWith("v=") }
+                        ?.removePrefix("v=")
+                        ?.substringBefore('#')
+                        ?.takeIf { it.length >= 6 }
                 }
-                else -> null
             }
-        } catch (_: Exception) {
-            null
+            else -> null
         }
+    } catch (_: Exception) {
+        null
     }
 
-    private fun extractVimeoId(url: String): String? {
-        return try {
-            val uri = java.net.URI(url)
-            val host = uri.host?.lowercase(Locale.US).orEmpty()
-            if (host.contains("vimeo.com")) {
-                uri.path.orEmpty().split('/').lastOrNull { it.isNotEmpty() && it.all(Char::isDigit) && it.length >= 5 }
-            } else {
-                null
-            }
-        } catch (_: Exception) {
-            null
-        }
+    private fun extractVimeoId(url: String): String? = try {
+        val uri = java.net.URI(url)
+        val host = uri.host?.lowercase(Locale.US).orEmpty()
+        if (host.contains("vimeo.com")) {
+            uri.path.orEmpty().split('/').lastOrNull { it.isNotEmpty() && it.all(Char::isDigit) && it.length >= 5 }
+        } else null
+    } catch (_: Exception) {
+        null
     }
 }
 
@@ -120,7 +123,7 @@ object InAppDownloadManager {
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -139,7 +142,7 @@ object InAppDownloadManager {
             .replace(Regex("[^a-zA-Z0-9._\\-\\u0600-\\u06FF]+"), "_")
             .trim('_')
             .take(60)
-            .ifBlank { "academy_file" }
+            .ifBlank { "noor_quran_file" }
         val cleanExt = fallbackExt.trim().trimStart('.').lowercase(Locale.US).ifBlank { "pdf" }
         return if (base.contains('.')) base else "$base.$cleanExt"
     }
@@ -171,7 +174,7 @@ object InAppDownloadManager {
             return@flow
         }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val target = File(dir, "manar-academy-update.apk")
+        val target = File(dir, "noor-alquran-update.apk")
         emitAllDownload(url = url, destination = target, validateApk = true).collect { emit(it) }
     }.flowOn(Dispatchers.IO)
 
@@ -188,6 +191,7 @@ object InAppDownloadManager {
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", "*/*")
+                .header("User-Agent", "NoorAlQuran-Android-Updater")
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
@@ -247,7 +251,6 @@ object InAppDownloadManager {
             file.inputStream().use { stream ->
                 val header = ByteArray(4)
                 if (stream.read(header) < 4) return false
-                // APK is a ZIP archive starting with PK\x03\x04
                 header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
                     header[2] == 0x03.toByte() && header[3] == 0x04.toByte()
             }
@@ -256,13 +259,106 @@ object InAppDownloadManager {
         }
     }
 
-    fun canInstallPackages(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.packageManager.canRequestPackageInstalls()
-        } else {
-            true
+    /**
+     * Validates that a downloaded APK can safely install OVER the currently installed app
+     * ("نسخة على نسخة") without losing user data or throwing "App not installed".
+     */
+    @Suppress("DEPRECATION")
+    fun validateApkForInPlaceUpdate(context: Context, apkFile: File): ApkValidationResult {
+        return try {
+            val pm = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            } ?: return ApkValidationResult.Invalid("ملف التحديث تالف أو غير مكتمل. أعد تنزيل التحديث.")
+
+            if (archiveInfo.packageName != context.packageName) {
+                return ApkValidationResult.Invalid(
+                    "هذا الملف يخص تطبيقاً مختلفاً (${archiveInfo.packageName}) ولا يمكن تثبيته فوق النسخة الحالية."
+                )
+            }
+
+            val installedInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                pm.getPackageInfo(context.packageName, flags)
+            }
+
+            val installedCode = packageVersionCode(installedInfo)
+            val newCode = packageVersionCode(archiveInfo)
+            if (newCode < installedCode) {
+                return ApkValidationResult.Invalid(
+                    "الإصدار المحمّل ($newCode) أقدم من المثبّت حالياً ($installedCode). لا يمكن التثبيت فوق نسخة أحدث."
+                )
+            }
+
+            val installedSigs = extractSigningDigests(installedInfo)
+            val archiveSigs = extractSigningDigests(archiveInfo)
+            if (installedSigs.isNotEmpty() && archiveSigs.isNotEmpty() && installedSigs.intersect(archiveSigs).isEmpty()) {
+                return ApkValidationResult.Invalid(
+                    "مفتاح توقيع التحديث لا يطابق النسخة المثبّتة حالياً. لتفعيل التحديث (نسخة على نسخة) يجب بناء الإصدار بنفس مفتاح debug.keystore الثابت في المستودع."
+                )
+            }
+
+            ApkValidationResult.Ready(
+                newVersionName = archiveInfo.versionName ?: newCode.toString(),
+                newVersionCode = newCode
+            )
+        } catch (_: Exception) {
+            ApkValidationResult.Ready("", 0L)
         }
     }
+
+    @Suppress("DEPRECATION")
+    fun installedSigningFingerprint(context: Context): String = runCatching {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            pm.getPackageInfo(context.packageName, flags)
+        }
+        extractSigningDigests(info).firstOrNull()?.take(12)?.uppercase(Locale.US) ?: "غير متاح"
+    }.getOrDefault("غير متاح")
+
+    @Suppress("DEPRECATION")
+    private fun packageVersionCode(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+
+    @Suppress("DEPRECATION")
+    private fun extractSigningDigests(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo
+            when {
+                signingInfo == null -> emptyArray()
+                signingInfo.hasMultipleSigners() -> signingInfo.apkContentsSigners ?: emptyArray()
+                else -> signingInfo.signingCertificateHistory ?: emptyArray()
+            }
+        } else {
+            info.signatures ?: emptyArray()
+        }
+        return signatures.mapNotNull { sig ->
+            runCatching {
+                val md = MessageDigest.getInstance("SHA-256")
+                md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+            }.getOrNull()
+        }.toSet()
+    }
+
+    fun canInstallPackages(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else true
 
     fun openInstallPermissionSettings(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -274,49 +370,51 @@ object InAppDownloadManager {
         }
     }
 
-    fun launchApkInstaller(context: Context, apkFile: File): Result<Unit> {
-        return try {
-            val apkUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                apkFile
-            )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+    /**
+     * Launches Android's in-place package installer ("نسخة على نسخة") preserving all user data,
+     * downloaded Quran audio, bookmarks, and prayer settings.
+     */
+    fun launchApkInstaller(context: Context, apkFile: File): Result<Unit> = try {
+        val apkUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, context.packageName)
         }
+        context.startActivity(intent)
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
-    fun openDownloadedFile(context: Context, file: File, fileType: String): Result<Unit> {
-        return try {
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file
-            )
-            val mime = when (fileType.uppercase(Locale.US)) {
-                "PDF" -> "application/pdf"
-                "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                "PPT" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                "IMAGE" -> "image/*"
-                "ZIP" -> "application/zip"
-                else -> "*/*"
-            }
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, mime)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(Intent.createChooser(intent, "فتح الملف"))
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+    fun openDownloadedFile(context: Context, file: File, fileType: String): Result<Unit> = try {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        val mime = when (fileType.uppercase(Locale.US)) {
+            "PDF" -> "application/pdf"
+            "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "PPT" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            "IMAGE" -> "image/*"
+            "ZIP" -> "application/zip"
+            else -> "*/*"
         }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "فتح الملف"))
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 }

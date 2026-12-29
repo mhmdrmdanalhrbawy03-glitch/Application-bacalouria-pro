@@ -26,11 +26,12 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Compute automatic app version
+      - name: Compute automatic monotonic app version
         id: version
         run: |
-          NEXT_CODE=$((1 + ${GITHUB_RUN_NUMBER}))
-          VERSION_NAME="1.0.${NEXT_CODE}"
+          # Offset by 100 so every CI release is always strictly newer than local dev builds (versionCode=1)
+          NEXT_CODE=$((100 + ${GITHUB_RUN_NUMBER}))
+          VERSION_NAME="1.${NEXT_CODE}.0"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG_VER="${GITHUB_REF#refs/tags/v}"
             if [[ -n "${TAG_VER}" ]]; then
@@ -61,25 +62,23 @@ jobs:
         with:
           cache-read-only: false
 
-      - name: Restore debug.keystore for debugConfig signing
+      - name: Restore fixed signing keystore (required for in-place update-over-update)
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -f debug.keystore ]; then
-            echo "debug.keystore already present"
+          if [ -n "${SECRET_KEYSTORE_B64}" ]; then
+            echo "${SECRET_KEYSTORE_B64}" | tr -d '\r\n' | base64 -d > debug.keystore
+            echo "Restored debug.keystore from GitHub secret DEBUG_KEYSTORE_BASE64"
+          elif [ -f debug.keystore ]; then
+            echo "Using repository debug.keystore"
           elif [ -s debug.keystore.base64 ]; then
             tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
-            echo "Restored debug.keystore from debug.keystore.base64"
+            echo "Restored debug.keystore from repository debug.keystore.base64"
           else
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated fallback debug.keystore"
+            echo "::error::Missing fixed signing keystore! Add debug.keystore.base64 or secret DEBUG_KEYSTORE_BASE64 so updates install cleanly over the previous version."
+            exit 1
           fi
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256:|Alias name:" || true
 
       - name: Ensure Gradle wrapper is executable
         run: chmod +x gradlew
@@ -103,13 +102,13 @@ jobs:
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: manar-academy-debug-apk
+          name: noor-alquran-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish versioned APK Release (triggers automatic mandatory in-app update)
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+      - name: Publish versioned APK Release (triggers automatic in-place update)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VERSION_CODE: ${{ steps.version.outputs.code }}
@@ -133,20 +132,20 @@ jobs:
             "versionName": "${APP_VERSION_NAME}",
             "commitSha": "${SHORT_SHA}",
             "mandatory": true,
+            "inPlaceUpdate": true,
             "fileSizeBytes": ${SIZE_BYTES},
             "publishedAt": "${PUBLISHED_AT}",
-            "apkFileName": "manar-academy-debug.apk"
+            "apkFileName": "noor-alquran-update.apk"
           }
           EOF
 
-          NOTES="تحديث جديد جاهز للتثبيت داخل التطبيق تلقائياً.
+          NOTES="تحديث جديد جاهز للتثبيت فوق النسخة الحالية (نسخة على نسخة) بدون فقدان بياناتك.
           آخر تعديل: ${COMMIT_MSG}
           الإصدار: v${APP_VERSION_NAME} (Build ${APP_VERSION_CODE}) — ${PUBLISHED_AT}
           <!--versionCode:${APP_VERSION_CODE}-->
           <!--commitSha:${SHORT_SHA}-->"
 
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-            echo "Release ${RELEASE_TAG} already exists, updating assets"
             gh release edit "${RELEASE_TAG}" --title "نور القرآن v${APP_VERSION_NAME}" --notes "${NOTES}" --latest
           elif git rev-parse -q --verify "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release create "${RELEASE_TAG}" --title "نور القرآن v${APP_VERSION_NAME}" --notes "${NOTES}" --latest
@@ -154,7 +153,7 @@ jobs:
             gh release create "${RELEASE_TAG}" --title "نور القرآن v${APP_VERSION_NAME}" --notes "${NOTES}" --target "${GITHUB_SHA}" --latest
           fi
 
-          gh release upload "${RELEASE_TAG}" "${APK}#manar-academy-debug.apk" "update-manifest.json" --clobber
+          gh release upload "${RELEASE_TAG}" "${APK}#noor-alquran-update.apk" "update-manifest.json" --clobber
           gh release edit "${RELEASE_TAG}" --latest
           echo "Published latest release ${RELEASE_TAG} (${SIZE_BYTES} bytes)"
-          echo "Asset URL: https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/manar-academy-debug.apk"
+          echo "Asset URL: https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/noor-alquran-update.apk"

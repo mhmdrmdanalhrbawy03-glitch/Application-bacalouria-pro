@@ -1,0 +1,313 @@
+package com.example.data
+
+data class IslamicLesson(
+    val id: String,
+    val title: String,
+    val category: String,
+    val readMinutes: Int,
+    val summary: String,
+    val body: String,
+    val keyLesson: String,
+    val referenceAyah: String
+)
+
+data class BuiltInBookGuide(
+    val id: String,
+    val title: String,
+    val category: String,
+    val pagesLabel: String,
+    val summary: String,
+    val chapters: List<Pair<String, String>>
+)
+
+/**
+ * Rich built-in Quran library merged seamlessly with Firestore content so every user immediately
+ * sees 11 famous reciters, 45+ direct MP3 recitations, 10 courses, 6 offline readable books/guides,
+ * 6 interactive exams, 6 gallery scenes, and 16 full-text Islamic lessons & reflections.
+ */
+object BuiltInQuranContent {
+
+    val teachers: List<Teacher> = listOf(
+        Teacher(id = "bi_sheikh_alafasy", name = "الشيخ مشاري راشد العفاسي", specialty = "تلاوة مرتلة — قراءة حفص عن عاصم", bio = "قارئ وإمام المسجد الكبير بالكويت، يتميز بصوت شجي وأداء متقن في الترتيل والمقامات القرآنية.", experienceYears = 25, rating = 5.0, avatarColorHex = "#063B2E", imageKey = "hero", availableNow = true),
+        Teacher(id = "bi_sheikh_abdulbasit", name = "الشيخ عبد الباسط عبد الصمد", specialty = "قارئ مصري — مرتل ومجود", bio = "صوت مكة وصاحب المدرسة الفريدة في التلاوة الخاشعة والنفس الطويل والإتقان الفائق لمخارج الحروف.", experienceYears = 38, rating = 5.0, avatarColorHex = "#C89B3C", imageKey = "hall", availableNow = true),
+        Teacher(id = "bi_sheikh_husary", name = "الشيخ محمود خليل الحصري", specialty = "المصحف المرتل والمعلم", bio = "شيخ عموم المقارئ المصرية سابقاً، وأول من سجل المصحف المرتل، يُعد مرجعاً لإتقان أحكام التجويد.", experienceYears = 40, rating = 5.0, avatarColorHex = "#128061", imageKey = "science", availableNow = true),
+        Teacher(id = "bi_sheikh_minshawi", name = "الشيخ محمد صديق المنشاوي", specialty = "المدرسة الخاشعة في الترتيل", bio = "الصوت الباكي الخاشع الذي يلامس القلوب وتدبر معاني الآيات في كل نفس وتلاوة.", experienceYears = 30, rating = 5.0, avatarColorHex = "#0D5B46", imageKey = "math", availableNow = true),
+        Teacher(id = "bi_sheikh_muaiqly", name = "الشيخ ماهر المعيقلي", specialty = "إمام الحرم المكي الشريف", bio = "تلاوات هادئة ومؤثرة من رحاب المسجد الحرام، مثالية للمراجعة والسكينة والتدبر اليومي.", experienceYears = 22, rating = 5.0, avatarColorHex = "#8B6914", imageKey = "tech", availableNow = true),
+        Teacher(id = "bi_sheikh_sudais", name = "الشيخ عبد الرحمن السديس", specialty = "إمام وخطيب المسجد الحرام", bio = "من أشهر قراء العالم الإسلامي في صلوات التراويح والتهجد والختمات المهيبة بالمسجد الحرام.", experienceYears = 35, rating = 5.0, avatarColorHex = "#063B2E", imageKey = "hall", availableNow = true),
+        Teacher(id = "bi_sheikh_shuraym", name = "الشيخ سعود الشريم", specialty = "إمام الحرم المكي — تلاوة متقنة", bio = "أسلوب فريد يجمع بين الخشوع والقوة ووضوح الوقف والابتداء في تلاوات المسجد الحرام.", experienceYears = 32, rating = 4.9, avatarColorHex = "#1A6B52", imageKey = "hero", availableNow = true),
+        Teacher(id = "bi_sheikh_shaatree", name = "الشيخ أبو بكر الشاطري", specialty = "قارئ مرتل — نبرة هادئة متدبرة", bio = "تلاوات مريحة للنفس متقنة النطق والتشكيل، محبوب لدى الدارسين والمحافظين على الورد اليومي.", experienceYears = 24, rating = 4.9, avatarColorHex = "#128061", imageKey = "science", availableNow = true),
+        Teacher(id = "bi_sheikh_ajamy", name = "الشيخ أحمد بن علي العجمي", specialty = "تلاوة خاشعة مؤثرة", bio = "صوت عذب مميز في تلاوات السور الطوال وقصار السور يضفي روحانية عميقة على الاستماع.", experienceYears = 26, rating = 4.9, avatarColorHex = "#C89B3C", imageKey = "tech", availableNow = true),
+        Teacher(id = "bi_sheikh_rifai", name = "الشيخ هاني الرفاعي", specialty = "تلاوات السكينة والخشوع", bio = "نبرة هادئة عذبة تساعد على الخشوع في التدبر وتهدئة القلب بآيات الذكر الحكيم.", experienceYears = 21, rating = 4.9, avatarColorHex = "#0D5B46", imageKey = "math", availableNow = true),
+        Teacher(id = "bi_sheikh_hudhaify", name = "الشيخ علي بن عبد الرحمن الحذيفي", specialty = "إمام وخطيب المسجد النبوي الشريف", bio = "مرجع رفيع في القراءات وإتقان التجويد بالمسجد النبوي الشريف بصوت رصين واضح.", experienceYears = 42, rating = 5.0, avatarColorHex = "#8B6914", imageKey = "hall", availableNow = true)
+    )
+
+    val courses: List<Course> = listOf(
+        Course(id = "bi_course_tajweed", title = "أساسيات التجويد الميسر", description = "شرح عملي لأحكام النون الساكنة والتنوين والميم الساكنة والقلقلة والمدود بأمثلة من المصحف.", subject = "تجويد", gradeLevel = "مبتدئ", teacherName = "الشيخ محمود خليل الحصري", lessonsCount = 12, durationHours = 6, priceText = "مجاني", featured = true, imageKey = "science"),
+        Course(id = "bi_course_juz_amma", title = "خطة حفظ جزء عمّ وتبارك", description = "جدول يومي ذكي للحفظ والمراجعة القريبة والبعيدة مع ربط الآيات بالمعاني لتثبيت الحفظ.", subject = "تحفيظ", gradeLevel = "جميع المستويات", teacherName = "الشيخ مشاري راشد العفاسي", lessonsCount = 18, durationHours = 9, priceText = "مجاني", featured = true, imageKey = "math"),
+        Course(id = "bi_course_tafsir_short", title = "تفسير وتدبر قصار السور", description = "فهم معاني السور التي نقرؤها يومياً في الصلاة من الفاتحة حتى الضحى مع لطائف التفسير الميسر والجلالين.", subject = "تفسير", gradeLevel = "متوسط", teacherName = "الشيخ علي الحذيفي", lessonsCount = 14, durationHours = 7, priceText = "مجاني", featured = true, imageKey = "hero"),
+        Course(id = "bi_course_makharij", title = "مخارج الحروف والصفات", description = "إتقان النطق العربي الصحيح للآيات والتمييز بين التفخيم والترقيق والحروف المتقاربة.", subject = "تجويد", gradeLevel = "متقدم", teacherName = "الشيخ عبد الباسط عبد الصمد", lessonsCount = 10, durationHours = 5, priceText = "مجاني", imageKey = "hall"),
+        Course(id = "bi_course_stories", title = "قصص القرآن وعبرها التربوية", description = "رحلة إيمانية مع قصص أصحاب الكهف ويوسف وموسى ومريم عليهم السلام واستخراج الدروس العملية.", subject = "علوم القرآن", gradeLevel = "جميع المستويات", teacherName = "الشيخ محمد صديق المنشاوي", lessonsCount = 12, durationHours = 6, priceText = "مجاني", imageKey = "tech"),
+        Course(id = "bi_course_baqarah", title = "الوقوف مع سورة البقرة", description = "خريطة شاملة لمقاصد سورة البقرة وأبرز آياتها في الإيمان والصبر والدعاء والحياة الأسرية.", subject = "تفسير", gradeLevel = "متوسط", teacherName = "الشيخ ماهر المعيقلي", lessonsCount = 16, durationHours = 8, priceText = "مجاني", imageKey = "hero"),
+        Course(id = "bi_course_kahf", title = "تدبر سورة الكهف يوم الجمعة", description = "وقفة مع القصص الأربع في سورة الكهف: الفتية، وصاحب الجنتين، وموسى والخضر، وذي القرنين.", subject = "تفسير", gradeLevel = "جميع المستويات", teacherName = "الشيخ سعود الشريم", lessonsCount = 8, durationHours = 4, priceText = "مجاني", imageKey = "hall"),
+        Course(id = "bi_course_waqf", title = "أحكام الوقف والابتداء", description = "كيف تقف وتبتدئ في التلاوة بما يحفظ المعنى ويُجمّل الأداء والخشوع.", subject = "تجويد", gradeLevel = "متقدم", teacherName = "الشيخ عبد الرحمن السديس", lessonsCount = 9, durationHours = 4, priceText = "مجاني", imageKey = "science"),
+        Course(id = "bi_course_adhkar", title = "فقه الأذكار والدعاء المأثور", description = "تعلم أذكار الصباح والمساء وبعد الصلاة وفهم معانيها وأثرها في طمأنينة القلب.", subject = "أذكار", gradeLevel = "جميع المستويات", teacherName = "الشيخ هاني الرفاعي", lessonsCount = 10, durationHours = 4, priceText = "مجاني", imageKey = "math"),
+        Course(id = "bi_course_mudood", title = "إتقان المدود والتنغيم الهادئ", description = "تطبيق عملي للمد المتصل والمنفصل واللازم والعارض للسكون في قراءة السور الطوال.", subject = "قراءات", gradeLevel = "متوسط", teacherName = "الشيخ أبو بكر الشاطري", lessonsCount = 11, durationHours = 5, priceText = "مجاني", imageKey = "tech")
+    )
+
+    private fun rec(
+        id: String,
+        title: String,
+        description: String,
+        url: String,
+        courseId: String,
+        courseTitle: String,
+        teacherName: String,
+        duration: String,
+        imageKey: String
+    ) = VideoLesson(
+        id = id,
+        title = title,
+        description = description,
+        videoUrl = url,
+        courseId = courseId,
+        courseTitle = courseTitle,
+        teacherName = teacherName,
+        durationText = duration,
+        imageKey = imageKey
+    )
+
+    /**
+     * 45 verified direct HTTPS MP3 recitations from cdn.islamic.network across ALL 11 famous reciters.
+     */
+    val videos: List<VideoLesson> = listOf(
+        // السبع الطوال وسور العناية اليومية
+        rec("bi_vid_fatiha_afasy", "سورة الفاتحة — العفاسي", "تلاوة خاشعة كاملة لسورة الفاتحة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/1.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "مشاري العفاسي", "01:02", "hero"),
+        rec("bi_vid_fatiha_minshawi", "سورة الفاتحة — المنشاوي", "تلاوة مؤثرة خاشعة لأم الكتاب.", "https://cdn.islamic.network/quran/audio-surah/128/ar.minshawi/1.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "محمد المنشاوي", "00:55", "math"),
+        rec("bi_vid_fatiha_sudais", "سورة الفاتحة — السديس", "تلاوة من الحرم المكي الشريف.", "https://cdn.islamic.network/quran/audio-surah/128/ar.abdurrahmaansudais/1.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "عبد الرحمن السديس", "00:46", "hall"),
+        rec("bi_vid_baqarah_abdulbasit", "سورة البقرة كاملة — عبد الباسط", "حرز البيت وبركته بتلاوة مرتلة كاملة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.abdulbasitmurattal/2.mp3", "bi_course_baqarah", "الوقوف مع سورة البقرة", "عبد الباسط عبد الصمد", "02:05:00", "hall"),
+        rec("bi_vid_baqarah_afasy", "سورة البقرة كاملة — العفاسي", "تلاوة صافية ومريحة لسورة البقرة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/2.mp3", "bi_course_baqarah", "الوقوف مع سورة البقرة", "مشاري العفاسي", "02:08:00", "hero"),
+        rec("bi_vid_baqarah_muaiqly", "سورة البقرة كاملة — ماهر المعيقلي", "تلاوة هادئة من الحرم المكي.", "https://cdn.islamic.network/quran/audio-surah/128/ar.mahermuaiqly/2.mp3", "bi_course_baqarah", "الوقوف مع سورة البقرة", "ماهر المعيقلي", "01:58:00", "tech"),
+        rec("bi_vid_imran_husary", "سورة آل عمران — الحصري", "تلاوة تعليمية متقنة بأحكام التجويد.", "https://cdn.islamic.network/quran/audio-surah/128/ar.husary/3.mp3", "bi_course_tajweed", "أساسيات التجويد", "محمود خليل الحصري", "01:18:00", "science"),
+        rec("bi_vid_nisa_hudhaify", "سورة النساء — الحذيفي", "تلاوة رصينة من المسجد النبوي الشريف.", "https://cdn.islamic.network/quran/audio-surah/128/ar.hudhaify/4.mp3", "bi_course_waqf", "الوقف والابتداء", "علي الحذيفي", "01:14:00", "hall"),
+        rec("bi_vid_anam_shuraym", "سورة الأنعام — سعود الشريم", "تلاوة قوية متقنة لسورة الأنعام.", "https://cdn.islamic.network/quran/audio-surah/128/ar.saoodshuraym/6.mp3", "bi_course_waqf", "الوقف والابتداء", "سعود الشريم", "54:20", "hero"),
+        rec("bi_vid_tawbah_shaatree", "سورة التوبة — أبو بكر الشاطري", "تلاوة هادئة ومتدبرة لسورة التوبة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.shaatree/9.mp3", "bi_course_mudood", "إتقان المدود", "أبو بكر الشاطري", "49:30", "science"),
+        rec("bi_vid_yunus_ajamy", "سورة يونس — أحمد العجمي", "تلاوة روحانية مؤثرة لسورة يونس.", "https://cdn.islamic.network/quran/audio-surah/128/ar.ahmedajamy/10.mp3", "bi_course_stories", "قصص القرآن", "أحمد العجمي", "36:40", "math"),
+        rec("bi_vid_yusuf_minshawi", "سورة يوسف — المنشاوي", "أحسن القصص بتلاوة باكية خاشعة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.minshawi/12.mp3", "bi_course_stories", "قصص القرآن", "محمد المنشاوي", "36:14", "math"),
+        rec("bi_vid_yusuf_afasy", "سورة يوسف — العفاسي", "تلاوة شجية عذبة لقصة يوسف الصديق.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/12.mp3", "bi_course_stories", "قصص القرآن", "مشاري العفاسي", "38:05", "hero"),
+        rec("bi_vid_ibrahim_rifai", "سورة إبراهيم — هاني الرفاعي", "تلاوة مطمئنة تلامس القلب.", "https://cdn.islamic.network/quran/audio-surah/128/ar.hanirifai/14.mp3", "bi_course_stories", "قصص القرآن", "هاني الرفاعي", "18:22", "tech"),
+        rec("bi_vid_isra_muaiqly", "سورة الإسراء — ماهر المعيقلي", "تلاوة هادئة لآيات الإسراء وبر الوالدين.", "https://cdn.islamic.network/quran/audio-surah/128/ar.mahermuaiqly/17.mp3", "bi_course_stories", "قصص القرآن", "ماهر المعيقلي", "29:10", "hall"),
+        rec("bi_vid_kahf_muaiqly", "سورة الكهف — ماهر المعيقلي", "نور ما بين الجمعتين بصوت هادئ مريح.", "https://cdn.islamic.network/quran/audio-surah/128/ar.mahermuaiqly/18.mp3", "bi_course_kahf", "تدبر سورة الكهف", "ماهر المعيقلي", "27:42", "hall"),
+        rec("bi_vid_kahf_afasy", "سورة الكهف — العفاسي", "تلاوة يوم الجمعة بصوت مشاري العفاسي.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/18.mp3", "bi_course_kahf", "تدبر سورة الكهف", "مشاري العفاسي", "28:50", "hero"),
+        rec("bi_vid_kahf_abdulbasit", "سورة الكهف — عبد الباسط", "تلاوة مرتلة خاشعة لسورة الكهف.", "https://cdn.islamic.network/quran/audio-surah/128/ar.abdulbasitmurattal/18.mp3", "bi_course_kahf", "تدبر سورة الكهف", "عبد الباسط عبد الصمد", "31:15", "science"),
+        rec("bi_vid_maryam_sudais", "سورة مريم — عبد الرحمن السديس", "تلاوة مهيبة مؤثرة من رحاب الحرم المكي.", "https://cdn.islamic.network/quran/audio-surah/128/ar.abdurrahmaansudais/19.mp3", "bi_course_stories", "قصص القرآن", "عبد الرحمن السديس", "16:40", "hero"),
+        rec("bi_vid_maryam_ajamy", "سورة مريم — أحمد العجمي", "تلاوة عذبة مؤثرة لسورة مريم.", "https://cdn.islamic.network/quran/audio-surah/128/ar.ahmedajamy/19.mp3", "bi_course_stories", "قصص القرآن", "أحمد العجمي", "17:10", "math"),
+        rec("bi_vid_taha_shaatree", "سورة طه — أبو بكر الشاطري", "تلاوة مريحة في قصة موسى عليه السلام.", "https://cdn.islamic.network/quran/audio-surah/128/ar.shaatree/20.mp3", "bi_course_stories", "قصص القرآن", "أبو بكر الشاطري", "25:05", "science"),
+        rec("bi_vid_anbiya_husary", "سورة الأنبياء — الحصري", "إتقان وتجويد رائع لدعوات الأنبياء.", "https://cdn.islamic.network/quran/audio-surah/128/ar.husary/21.mp3", "bi_course_tajweed", "أساسيات التجويد", "محمود خليل الحصري", "26:12", "tech"),
+        rec("bi_vid_muminoon_minshawi", "سورة المؤمنون — المنشاوي", "خشوع عميق في صفات المؤمنين.", "https://cdn.islamic.network/quran/audio-surah/128/ar.minshawi/23.mp3", "bi_course_stories", "قصص القرآن", "محمد المنشاوي", "21:45", "math"),
+        rec("bi_vid_nur_sudais", "سورة النور — السديس", "تلاوة مهيبة لآيات النور والعفة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.abdurrahmaansudais/24.mp3", "bi_course_waqf", "الوقف والابتداء", "عبد الرحمن السديس", "22:30", "hall"),
+        rec("bi_vid_furqan_rifai", "سورة الفرقان — هاني الرفاعي", "تلاوة مؤثرة في صفات عباد الرحمن.", "https://cdn.islamic.network/quran/audio-surah/128/ar.hanirifai/25.mp3", "bi_course_adhkar", "الأذكار والدعاء", "هاني الرفاعي", "17:20", "hero"),
+        rec("bi_vid_luqman_afasy", "سورة لقمان — العفاسي", "وصايا لقمان لابنه بصوت عذب.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/31.mp3", "bi_course_stories", "قصص القرآن", "مشاري العفاسي", "09:40", "tech"),
+        rec("bi_vid_sajdah_shuraym", "سورة السجدة — سعود الشريم", "سورة صلاة فجر الجمعة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.saoodshuraym/32.mp3", "bi_course_waqf", "الوقف والابتداء", "سعود الشريم", "06:35", "hall"),
+        rec("bi_vid_yaseen_shuraym", "سورة يس — سعود الشريم", "قلب القرآن بتلاوة متقنة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.saoodshuraym/36.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "سعود الشريم", "14:25", "tech"),
+        rec("bi_vid_yaseen_afasy", "سورة يس — العفاسي", "تلاوة خاشعة مؤثرة لسورة يس.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/36.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "مشاري العفاسي", "15:10", "hero"),
+        rec("bi_vid_zumar_hudhaify", "سورة الزمر — الحذيفي", "تلاوة متدبرة في رحمة الله والتوبة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.hudhaify/39.mp3", "bi_course_mudood", "إتقان المدود", "علي الحذيفي", "21:40", "science"),
+        rec("bi_vid_qaf_minshawi", "سورة ق — المنشاوي", "تلاوة تهز القلوب وتذكر بالآخرة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.minshawi/50.mp3", "bi_course_mudood", "إتقان المدود", "محمد المنشاوي", "08:50", "math"),
+        rec("bi_vid_rahman_shaatree", "سورة الرحمن — أبو بكر الشاطري", "تلاوة عذبة مفعمة بالسكينة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.shaatree/55.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "أبو بكر الشاطري", "10:15", "science"),
+        rec("bi_vid_rahman_abdulbasit", "سورة الرحمن — عبد الباسط", "عروس القرآن بصوت عبد الباسط.", "https://cdn.islamic.network/quran/audio-surah/128/ar.abdulbasitmurattal/55.mp3", "bi_course_makharij", "مخارج الحروف", "عبد الباسط عبد الصمد", "11:40", "hall"),
+        rec("bi_vid_waqiah_ajamy", "سورة الواقعة — أحمد العجمي", "تلاوة روحانية مؤثرة لسورة الواقعة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.ahmedajamy/56.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "أحمد العجمي", "11:02", "math"),
+        rec("bi_vid_waqiah_muaiqly", "سورة الواقعة — ماهر المعيقلي", "قراءة هادئة مريحة قبل النوم.", "https://cdn.islamic.network/quran/audio-surah/128/ar.mahermuaiqly/56.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "ماهر المعيقلي", "09:50", "tech"),
+        rec("bi_vid_mulk_rifai", "سورة الملك — هاني الرفاعي", "المانعة المنجية قبل النوم بصوت هادئ.", "https://cdn.islamic.network/quran/audio-surah/128/ar.hanirifai/67.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "هاني الرفاعي", "07:48", "tech"),
+        rec("bi_vid_mulk_afasy", "سورة الملك — العفاسي", "وردك الليلي قبل النوم بصوت العفاسي.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/67.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "مشاري العفاسي", "07:20", "hero"),
+        rec("bi_vid_muzzammil_sudais", "سورة المزمل — السديس", "آيات قيام الليل وترتيل القرآن.", "https://cdn.islamic.network/quran/audio-surah/128/ar.abdurrahmaansudais/73.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "عبد الرحمن السديس", "04:12", "hall"),
+        rec("bi_vid_insan_shaatree", "سورة الإنسان — الشاطري", "تلاوة رقيقة لجزاء الأبرار في الجنة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.shaatree/76.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "أبو بكر الشاطري", "06:15", "science"),
+        // جزء عمّ وقصار السور
+        rec("bi_vid_naba_hudhaify", "سورة النبأ — علي الحذيفي", "مفتتح جزء عمّ بصوت إمام المسجد النبوي.", "https://cdn.islamic.network/quran/audio-surah/128/ar.hudhaify/78.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "علي الحذيفي", "05:12", "hall"),
+        rec("bi_vid_ala_alafasy", "سورة الأعلى — العفاسي", "سورة التسبيح والذكر بتلاوة عذبة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/87.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "مشاري العفاسي", "01:48", "hero"),
+        rec("bi_vid_duha_minshawi", "سورة الضحى — المنشاوي", "رسالة طمأنينة ورحمة للقلب الحزين.", "https://cdn.islamic.network/quran/audio-surah/128/ar.minshawi/93.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "محمد المنشاوي", "01:15", "math"),
+        rec("bi_vid_ikhlas_husary", "سورة الإخلاص — الحصري", "ثلث القرآن الكريم بتجويد تعليمي دقيق.", "https://cdn.islamic.network/quran/audio-surah/128/ar.husary/112.mp3", "bi_course_tajweed", "أساسيات التجويد", "محمود خليل الحصري", "00:35", "science"),
+        rec("bi_vid_falaq_minshawi", "سورة الفلق — المنشاوي", "المعوذة الأولى للاستعاذة والحفظ اليومي.", "https://cdn.islamic.network/quran/audio-surah/128/ar.minshawi/113.mp3", "bi_course_tajweed", "أساسيات التجويد", "محمد المنشاوي", "00:42", "math"),
+        rec("bi_vid_nas_muaiqly", "سورة الناس — ماهر المعيقلي", "خاتمة المصحف الشريف بصوت مطمئن هادئ.", "https://cdn.islamic.network/quran/audio-surah/128/ar.mahermuaiqly/114.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "ماهر المعيقلي", "00:48", "tech")
+    )
+
+    val gallery: List<GalleryPhoto> = listOf(
+        GalleryPhoto("bi_gal_1", title = "رحاب المصحف الشريف", category = "مصحف", caption = "المصحف العثماني الكامل مع التفسير الميسر والجلالين", imageKey = "hero"),
+        GalleryPhoto("bi_gal_2", title = "المساجد وبيوت الله", category = "مساجد", caption = "مواقيت الصلاة والأذان التلقائي أينما كنت", imageKey = "hall"),
+        GalleryPhoto("bi_gal_3", title = "حلقات التجويد والمدارسة", category = "حلقات", caption = "11 قارئاً وأكثر من 45 تلاوة جاهزة مع التنزيل بدون إنترنت", imageKey = "science"),
+        GalleryPhoto("bi_gal_4", title = "مجالس الذكر والدعاء", category = "مخطوطات", caption = "أذكار الصباح والمساء والتنبيه الصوتي التلقائي", imageKey = "math"),
+        GalleryPhoto("bi_gal_5", title = "مكتبة الاستماع الخاشعة", category = "مصحف", caption = "استماع متواصل بجودة عالية ودعم التحكم بالسرعة", imageKey = "tech"),
+        GalleryPhoto("bi_gal_6", title = "دروس وعبر يومية", category = "حلقات", caption = "16 قصة وعبرة وكتب تعليمية للقراءة بدون إنترنت", imageKey = "hero")
+    )
+
+    val builtInBooks: List<BuiltInBookGuide> = listOf(
+        BuiltInBookGuide(
+            id = "book_noon_sakinah",
+            title = "ملخص أحكام النون الساكنة والتنوين",
+            category = "تجويد",
+            pagesLabel = "4 أبواب",
+            summary = "دليل مبسط وسريع يجمع الإظهار والإدغام والإقلاب والإخفاء مع أمثلة قرآنية واضحة.",
+            chapters = listOf(
+                "1. الإظهار الحلقي" to "هو النطق بالنون الساكنة أو التنوين نطقاً واضحاً من غير غنة زائدة إذا جاء بعدها أحد حروف الحلق الستة: (ء، هـ، ع، ح، غ، خ). مثال: مِن خَوفٍ، عَليمٌ حَكيمٌ.",
+                "2. الإدغام" to "إدخال النون الساكنة في حرف متحرك بعدها بحيث يصيران حرفاً واحداً مشدداً. حروفه مجموعة في (يرملون): بغنة في (ينمو) وبغير غنة في (ل، ر). مثال: مِن يَعمل، مِن رَبِّهم.",
+                "3. الإقلاب" to "قلب النون الساكنة أو التنوين ميماً مخفاة مع بقاء الغنة إذا جاء بعدها حرف الباء فقط. مثال: مِن بَعد، سَميعٌ بَصير.",
+                "4. الإخفاء الحقيقي" to "النطق بالنون بصفة بين الإظهار والإدغام مع غنة مقدارها حركتان عند باقي الحروف (15 حرفاً). مثال: مِن قَبل، كُنتُم."
+            )
+        ),
+        BuiltInBookGuide(
+            id = "book_khatm_30",
+            title = "جدول ختم القرآن في 30 يوماً",
+            category = "تحفيظ",
+            pagesLabel = "خطة شهرية",
+            summary = "خطة عملية مريحة لقراءة جزء كامل يومياً بتوزيع يسير بعد الصلوات الخمس.",
+            chapters = listOf(
+                "قاعدة الختمة اليسيرة" to "الجزء الواحد يعادل نحو 20 صفحة في مصحف المدينة؛ أي 4 صفحات فقط بعد كل صلاة مكتوبة! وبهذا تختم القرآن الكريم كاملاً في 30 يوماً دون إرهاق.",
+                "أوراد الأسبوع الأول (الأجزاء 1-7)" to "بعد الفجر: 4 صفحات • بعد الظهر: 4 صفحات • بعد العصر: 4 صفحات • بعد المغرب: 4 صفحات • بعد العشاء: 4 صفحات.",
+                "نصيحة للثبات" to "إذا فاتك ورد صلاة فاقضِه مع الصلاة التالية فوراً ولا تؤجله لليوم القادم، واجعل لك علامة محفوظة في المصحف داخل التطبيق."
+            )
+        ),
+        BuiltInBookGuide(
+            id = "book_meem_sakinah",
+            title = "أحكام الميم الساكنة والقلقلة",
+            category = "تجويد",
+            pagesLabel = "3 أبواب",
+            summary = "مرجع سريع لأحكام الميم الساكنة وحروف القلقلة ومراتبها.",
+            chapters = listOf(
+                "الإخفاء الشفوي" to "إذا جاء بعد الميم الساكنة حرف الباء تُخفى الميم بغنة حركتين، مثل: تَرميهِم بِحِجارَة.",
+                "إدغام المثلين الصغير" to "إذا جاء بعد الميم الساكنة ميم أخرى تُدغم مع غنة حركتين، مثل: لَهُم مَثَلاً.",
+                "القلقلة (قطب جد)" to "اضطراب الحرف عند النطق به ساكناً في خمسة حروف: ق، ط، ب، ج، د. وتكون صغرى وسط الكلمة، وكبرى عند الوقف."
+            )
+        ),
+        BuiltInBookGuide(
+            id = "book_asma_husna",
+            title = "أسماء الله الحسنى ومعانيها",
+            category = "عقيدة وتدبر",
+            pagesLabel = "مختارات",
+            summary = "وقفة إيمانية مع طائفة من أسماء الله الحسنى ليزداد القلب حباً ويقيناً وتعظيماً.",
+            chapters = listOf(
+                "الرحمن الرحيم" to "الرحمن: ذو الرحمة الواسعة التي تشمل كل الخلائق. الرحيم: المخصّص للمؤمنين برحمة الهداية والمغفرة والجنة.",
+                "الحفيظ الوكيل" to "الحفيظ الذي يحفظ عباده وأعمالهم من الضياع. الوكيل الذي يُفوّض إليه الأمر فيكفي عبده ويهديه.",
+                "اللطيف الخبير" to "اللطيف الذي يوصل الخير إلى عباده من طرق خفية لا يشعرون بها. الخبير العالم ببواطن الأمور وخفاياها.",
+                "الودود الغفور" to "الودود المحب لأوليائه المحبوب في قلوبهم. الغفور كثير المغفرة والستر مهما عظمت الذنوب لمن تاب."
+            )
+        ),
+        BuiltInBookGuide(
+            id = "book_adab_quran",
+            title = "مختصر آداب قارئ القرآن",
+            category = "أخلاق وآداب",
+            pagesLabel = "وصايا جامعة",
+            summary = "مستخلص من وصايا العلماء والسلف في كيفية تعظيم كتاب الله والانتفاع به.",
+            chapters = listOf(
+                "قبل التلاوة" to "الإخلاص لله، والطهارة والوضوء، واختيار مكان هادئ بعيد عن المشتتات، والاستعاذة بالله من الشيطان الرجيم.",
+                "أثناء التلاوة" to "الخشوع وحضور القلب، والترتيل وعدم العجلة، وترديد آيات الدعاء والاستغفار والتفاعل مع معاني الرحمة والوعيد.",
+                "بعد التلاوة" to "العمل بما قرأت، وحفظ اللسان عن اللغو، وتخصيص وقت يومي ثابت للمراجعة كي لا يُهجر القرآن."
+            )
+        ),
+        BuiltInBookGuide(
+            id = "book_mudood",
+            title = "جدول أنواع المدود ومقاديرها",
+            category = "تجويد",
+            pagesLabel = "دليل سريع",
+            summary = "كل ما تحتاجه لتضبط مقدار المد الطبيعي والفرعي أثناء التلاوة.",
+            chapters = listOf(
+                "المد الطبيعي (الأصلي)" to "يُمد مقدار حركتين فقط ولا يتوقف على سبب (همز أو سكون)، مثل: قَالَ، قِيلَ، يَقُولُ.",
+                "المد المتصل والمنفصل" to "المتصل (واجب): حرف المد والهمز في كلمة واحدة ويُمد 4 أو 5 حركات (السَّماء). المنفصل (جائز): في كلمتين ويُمد 2 أو 4 أو 5 حركات.",
+                "المد اللازم" to "أن يأتي بعد حرف المد سكون أصلي لازم ويُمد 6 حركات وجوباً مثل: الضَّالِّينَ، الحَاقَّةُ."
+            )
+        )
+    )
+
+    val exams: List<InteractiveExam> = listOf(
+        InteractiveExam(
+            id = "bi_exam_tajweed_1",
+            title = "اختبار أساسيات التجويد",
+            subject = "تجويد",
+            durationMinutes = 10,
+            passingScore = 60,
+            questions = listOf(
+                ExamQuestion("كم عدد حروف الإظهار الحلقي؟", listOf("4 حروف", "6 حروف", "5 حروف", "7 حروف"), 1, "حروف الإظهار الحلقي ستة: الهمزة والهاء والعين والحاء والغين والخاء."),
+                ExamQuestion("ما هي حروف القلقلة المجموعة في (قطب جد)؟", listOf("ق ط ب ج د", "ي ر م ل و ن", "ص ض ط ظ", "ف ث ح خ"), 0, "حروف القلقلة خمسة مجموعة في قولهم: قُطْبُ جَدّ."),
+                ExamQuestion("ما حكم النون الساكنة إذا جاء بعدها حرف الباء؟", listOf("إدغام", "إظهار", "إقلاب", "إخفاء"), 2, "حرف الباء هو حرف الإقلاب الوحيد."),
+                ExamQuestion("كم حركة يُمد المد الطبيعي (الأصلي)؟", listOf("حركة واحدة", "حركتان", "أربع حركات", "ست حركات"), 1, "المد الطبيعي يُمد مقدار حركتين فقط.")
+            )
+        ),
+        InteractiveExam(
+            id = "bi_exam_quran_general",
+            title = "معلومات عامة في القرآن الكريم",
+            subject = "علوم القرآن",
+            durationMinutes = 10,
+            passingScore = 60,
+            questions = listOf(
+                ExamQuestion("كم عدد سور القرآن الكريم؟", listOf("112 سورة", "114 سورة", "116 سورة", "110 سور"), 1, "عدد سور القرآن الكريم 114 سورة."),
+                ExamQuestion("ما هي أطول سورة في القرآن الكريم؟", listOf("آل عمران", "النساء", "البقرة", "الأعراف"), 2, "سورة البقرة وعدد آياتها 286 آية."),
+                ExamQuestion("ما السورة التي تسمى بقلب القرآن؟", listOf("سورة الكهف", "سورة يس", "سورة الملك", "سورة الرحمن"), 1, "سورة يس تُسمّى قلب القرآن."),
+                ExamQuestion("أي سورة لا تبدأ بالبسملة؟", listOf("سورة الأنفال", "سورة التوبة", "سورة النمل", "سورة محمد"), 1, "سورة التوبة هي السورة الوحيدة بلا بسملة في بدايتها.")
+            )
+        ),
+        InteractiveExam(
+            id = "bi_exam_stories",
+            title = "دروس وقصص الأنبياء",
+            subject = "تفسير",
+            durationMinutes = 8,
+            passingScore = 60,
+            questions = listOf(
+                ExamQuestion("في أي سورة وردت قصة أصحاب الكهف؟", listOf("مريم", "الكهف", "الأنبياء", "القصص"), 1, "وردت قصة فتية الكهف في سورة الكهف."),
+                ExamQuestion("من النبي الذي أُلقي في الجب ثم صار على خزائن الأرض؟", listOf("موسى عليه السلام", "يوسف عليه السلام", "يونس عليه السلام", "سليمان عليه السلام"), 1, "نبي الله يوسف الصديق عليه السلام."),
+                ExamQuestion("ما الدعاء الذي نادى به يونس عليه السلام في بطن الحوت؟", listOf("رب اشرح لي صدري", "لا إله إلا أنت سبحانك إني كنت من الظالمين", "ربنا آتنا في الدنيا حسنة", "رب زدني علماً"), 1, "قال تعالى: فَنَادَىٰ فِي الظُّلُمَاتِ أَن لَّا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ.")
+            )
+        ),
+        InteractiveExam(
+            id = "bi_exam_baqarah_kahf",
+            title = "اختبار سورتي البقرة والكهف",
+            subject = "تفسير",
+            durationMinutes = 10,
+            passingScore = 60,
+            questions = listOf(
+                ExamQuestion("ما أعظم آية في كتاب الله وتوجد في سورة البقرة؟", listOf("آية الدين", "آية الكرسي", "خواتيم البقرة", "آية الصيام"), 1, "آية الكرسي (البقرة: 255) هي أعظم آية في القرآن."),
+                ExamQuestion("كم قصة رئيسية وردت في سورة الكهف؟", listOf("قصتان", "ثلاث قصص", "أربع قصص", "خمس قصص"), 2, "أصحاب الكهف، صاحب الجنتين، موسى والخضر، وذو القرنين."),
+                ExamQuestion("ما السورة التي يُستحب قراءتها كل يوم جمعة؟", listOf("الواقعة", "الكهف", "الملك", "القلم"), 1, "سورة الكهف نور ما بين الجمعتين.")
+            )
+        ),
+        InteractiveExam(
+            id = "bi_exam_mudood",
+            title = "المدود والمخارج للمتقدمين",
+            subject = "تجويد",
+            durationMinutes = 8,
+            passingScore = 60,
+            questions = listOf(
+                ExamQuestion("ما مقدار المد اللازم في كلمة (الضالّين)؟", listOf("حركتان", "أربع حركات", "ست حركات", "ثلاث حركات"), 2, "المد اللازم الكلمي المثقل يُمد 6 حركات وجوباً."),
+                ExamQuestion("ما حكم الميم الساكنة إذا جاء بعدها حرف الباء؟", listOf("إخفاء شفوي", "إظهار شفوي", "إقلاب", "قلقلة"), 0, "تُخفى الميم الساكنة بغنة عند الباء ويُسمى إخفاءً شفوياً."),
+                ExamQuestion("حروف الإدغام بغير غنة هي:", listOf("ي ن م و", "ل ر", "ق ط ب ج د", "ء هـ"), 1, "الإدغام بغير غنة في اللام والراء فقط.")
+            )
+        ),
+        InteractiveExam(
+            id = "bi_exam_adhkar",
+            title = "الأذكار والأدعية المأثورة",
+            subject = "أذكار",
+            durationMinutes = 8,
+            passingScore = 60,
+            questions = listOf(
+                ExamQuestion("ما الذكر الذي يُسمّى سيد الاستغفار؟", listOf("أستغفر الله", "اللهم أنت ربي لا إله إلا أنت...", "سبحان الله وبحمده", "لا حول ولا قوة إلا بالله"), 1, "حديث شداد بن أوس في الصحيح: اللهم أنت ربي لا إله إلا أنت خلقتني وأنا عبدك..."),
+                ExamQuestion("أي السور تُقرأ 3 مرات صباحاً ومساءً فتكفي من كل شيء؟", listOf("الإخلاص والمعوذتان", "يس والملك", "الضحى والشرح", "الفيل وقريش"), 0, "قل هو الله أحد والمعوذتان ثلاث مرات حين تصبح وحين تمسي."),
+                ExamQuestion("كم عدد التسبيحات بعد الصلاة المكتوبة؟", listOf("10 لكل ذكر", "33 لكل من سبحان الله والحمد لله والله أكبر", "50 مرة", "7 مرات"), 1, "33 تسبيحة، 33 تحميدة، 33 تكبيرة وتُختم بالتهليل.")
+            )
+        )
+    )
+
+    val lessonsAndReflections: List<IslamicLesson> = listOf(
+        IslamicLesson("lesson_kahf", "قصة أصحاب الكهف وثبات الإيمان", "قصص القرآن", 4, "كيف حفظ الله فتيةً آمنوا بربهم وسط فتن الزمان وأخرجهم بعد ثلاثمئة سنة آيةً للناس.", "كان أصحاب الكهف فتيةً شباباً اختاروا الحفاظ على دينهم وصدق توكلهم، وتركوا متاع الدنيا فراراً بإيمانهم إلى كهفٍ في الجبل.\n\nلما لجؤوا إلى الله صادقين، لم يُضيّعهم سبحانه؛ بل هيّأ لهم من أمرهم رشداً، فألقى عليهم النوم سنين طويلة وحماهم برعايته.\n\nوحين أيقظهم الله، صاروا آيةً خالدةً أن البعث حق وأن الله ناصرٌ لمن صدق معه.", "من ترك شيئاً لله صادقاً، حفظه الله وهيّأ له من لطفه ما لا يخطر على بال.", "إِنَّهُمْ فِتْيَةٌ آمَنُوا بِرَبِّهِمْ وَزِدْنَاهُمْ هُدًى (الكهف: 13)"),
+        IslamicLesson("lesson_yusuf", "صبر يوسف عليه السلام وعاقبة الإحسان", "دروس وعبر", 5, "رحلة من ظلمة البئر والسجن إلى التمكين والعفو الجميل في أحسن القصص.", "تُعلّمنا سورة يوسف أن الابتلاء قد يكون طريقاً للرفعة والتمكين. فقد تعرض لحسد إخوته، ثم بيع، ثم أُدخل السجن مظلوماً.\n\nوفي كل محطة ظل يوسف محافظاً على إحسانه وأمانته. وحين مكنه الله قابل الإساءة بقوله: لا تثريب عليكم اليوم.\n\nهكذا يحوّل الصبر الجميل المحنَ إلى منحٍ وأبواب فرج.", "الصبر الجميل مع الإحسان والثقة في تدبير الله يحوّل المحن إلى منح.", "إِنَّهُ مَن يَتَّقِ وَيَصْبِرْ فَإِنَّ اللَّهَ لَا يُضِيعُ أَجْرَ الْمُحْسِنِينَ (يوسف: 90)"),
+        IslamicLesson("lesson_quran_manners", "آداب حملة القرآن والعيش مع آياته", "تدبر", 3, "وصايا عملية ليكون القرآن قائداً لقلبك ولسانك وسلوكك اليومي.", "القرآن كتاب هداية وحياة؛ أول آدابه إخلاص النية لله، وتخصيص ورد يومي ثابت ولو كان يسيراً، والتمهل والتدبر عند التلاوة.\n\nوأعظم ثمرة للقرآن أن يظهر أثره في خلقك وبرّك وصدقك ولينك مع الناس.", "خير أهل القرآن من جمع بين حسن التلاوة وصدق التدبر وجميل العمل.", "كِتَابٌ أَنزَلْنَاهُ إِلَيْكَ مُبَارَكٌ لِّيَدَّبَّرُوا آيَاتِهِ (ص: 29)"),
+        IslamicLesson("lesson_dhikr", "فضل الذكر والاستغفار في تفريج الهموم", "رقائق وأذكار", 3, "لماذا يطمئن القلب بذكر الله وكيف نبني عادة الذكر التلقائي طوال اليوم؟", "القلب يتعب من صخب الحياة، ودواؤه الأعظم دوام ذكر الله تعالى. وللاستغفار بركة عجيبة في انشراح الصدر وزوال الكرب وفتح أبواب التوفيق.\n\nاربط الذكر بأوقات يومك عبر أذكار الصباح والمساء والتذكير التلقائي داخل التطبيق.", "رطّب لسانك بالتسبيح والاستغفار تجد أثره طمأنينةً في قلبك.", "أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ (الرعد: 28)"),
+        IslamicLesson("lesson_khushu", "أسباب الخشوع في الصلاة", "عبادات", 4, "خطوات عملية بسيطة لتحويل صلاتك إلى لحظة سكينة ولقاء مع الله.", "يبدأ الخشوع قبل التكبير بإسباغ الوضوء والاستعداد عند الأذان. وفي الصلاة اقرأ الفاتحة آيةً آيةً، ونوّع أحياناً في قصار السور.\n\nولا تتعجل في الركوع والسجود؛ فالسجود أقرب موضع يكون فيه العبد من ربه.", "الطمأنينة وفهم ما تقرأ هما مفتاح الخشوع في كل صلاة.", "قَدْ أَفْلَحَ الْمُؤْمِنُونَ ۝ الَّذِينَ هُمْ فِي صَلَاتِهِمْ خَاشِعُونَ (المؤمنون: 1-2)"),
+        IslamicLesson("lesson_fatiha", "أسرار سورة الفاتحة: أم الكتاب", "تدبر", 4, "لماذا نقرأ الفاتحة 17 مرة يومياً على الأقل وما الحوار العظيم بينك وبين الله فيها؟", "تبدأ الفاتحة بالثناء على الله والرحمة واليقين بيوم الدين، ثم لحظة العهد: إياك نعبد وإياك نستعين.\n\nوبعدها يطلب العبد أعظم نعمة: الهداية إلى الصراط المستقيم.", "أعظم ما تطلبه من الله كل يوم هو الهداية والثبات على الصراط المستقيم.", "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ (الفاتحة: 6)"),
+        IslamicLesson("lesson_hijrah", "دروس من الهجرة النبوية في التخطيط والتوكل", "السيرة وعبر", 4, "كيف جمع النبي ﷺ بين الأخذ الكامل بالأسباب وتمام الثقة في الله.", "أعدّ النبي ﷺ الرفيق الصادق والدليل الخبير والطريق، ثم عند الغار قال مطمئناً: لا تحزن إن الله معنا.\n\nالإيمان الصحيح يجمع بين العمل المتقن والتوكل الصادق.", "الأخذ بالأسباب لا ينافي التوكل، بل هو صدق الإيمان والاعتماد على الله.", "لَا تَحْزَنْ إِنَّ اللَّهَ مَعَنَا (التوبة: 40)"),
+        IslamicLesson("lesson_memorization", "خطة عملية لتثبيت حفظ القرآن الكريم", "تحفيظ", 3, "قاعدة الحصون الخمسة المبسطة للحفظ المتين دون نسيان سريع.", "استمع للسورة الجديدة بصوت الحصري أو العفاسي، واحفظ مقداراً ثابتاً يومياً، وراجع القريب يومياً قبل الجديد، وصلِّ بما حفظت في النوافل.", "القراءة في الصلاة بالمحفوظ الجديد هي أقوى طريقة لتثبيت الآيات.", "وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ (القمر: 17)"),
+        IslamicLesson("lesson_musa_khidr", "قصة موسى والخضر عليهما السلام", "قصص القرآن", 4, "كيف يخبّئ الله الحكمة والرحمة خلف أحداث قد نظنها شراً في ظاهرها؟", "في سفينةٍ خُرقت وغلامٍ رحل وجدارٍ أُقيم، تعلّم نبي الله موسى أن علم الإنسان محدود وأن تقدير الله فوق إدراكنا.\n\nكم من أمر أحزنك اليوم ثم اكتشفت بعد حين أنه كان نجاةً لك!", "لا تستعجل الحكم على الأقدار، فخلف كل قضاءٍ لله لطفٌ وحكمة.", "وَعَسَىٰ أَن تَكْرَهُوا شَيْئًا وَهُوَ خَيْرٌ لَّكُمْ (البقرة: 216)"),
+        IslamicLesson("lesson_yunus", "قصة ذي النون وتفريج الكرب في الظلمات", "قصص القرآن", 3, "حين اشتدت الظلمات الثلاث، فتح التسبيح والاعتراف أبواب النجاة.", "ترك يونس عليه السلام قومه مغاضباً قبل أن يؤذن له، فابتُلي في بطن الحوت وسط ظلمات الليل والبحر والحوت.\n\nفنـادى بقلب صادق: لا إله إلا أنت سبحانك إني كنت من الظالمين، فاستجاب الله له ونجّاه من الغم.", "الاعتراف بالتقصير مع التسبيح الصادق يفتح أبواب الفرج في أشد الأزمات.", "فَاسْتَجَبْنَا لَهُ وَنَجَّيْنَاهُ مِنَ الْغَمِّ (الأنبياء: 88)"),
+        IslamicLesson("lesson_parents", "برّ الوالدين في القرآن الكريم", "أخلاق وأذكار", 3, "لماذا قرن الله الإحسان إلى الوالدين بعبادته وحده في أكثر من آية؟", "جعل الله بر الوالدين من أحب الأعمال إليه، وأمرنا حتى بألا نقول لهما أفٍّ، وأن نخفض لهما جناح الذل رحمةً ومحبة.\n\nأجمل برّ يبدأ بابتسامة وكلمة طيبة ودعاء صادق لهما في كل صلاة.", "طريق الجنة ومفتاح البركة في حياتك يمرّ برضا والديك.", "وَقُل رَّبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا (الإسراء: 24)"),
+        IslamicLesson("lesson_tawbah", "أمل التوبة والعودة إلى الله مهما كان الذنب", "دروس وعبر", 3, "آية الرحمة الكبرى التي تفتح باب الأمل لكل قلب مثقل بالذنوب.", "من أشد مداخل الشيطان أن يُقنّط العبد من رحمة الله. لكن القرآن ينادينا بلطف: يا عبادي الذين أسرفوا على أنفسهم لا تقنطوا من رحمة الله.\n\nباب التوبة مفتوح لا يُغلق، وكل عودة صادقة يبدّل الله بها السيئات حسنات.", "لا تيأس من رحمة الله مهما تكررت أخطاؤك؛ عُد بقلب صادق يقبلك الغفور.", "إِنَّ اللَّهَ يَغْفِرُ الذُّنُوبَ جَمِيعًا (الزمر: 53)"),
+        IslamicLesson("lesson_duha", "رسالة سورة الضحى لكل قلب مهموم", "تدبر", 3, "عندما تتأخر الاستجابة أو يشعر الإنسان بالوحدة، تأتي سورة الضحى بلسماً.", "أقسم الله بالضحى وبهدوء الليل ليطمئن نبيه: ما ودّعك ربك وما قلى. تذكّر نعم الله الماضية عليك؛ فمن حفظك وأغناك من قبل لن يتركك الآن.\n\nومقابلة النعم تكون بالرحمة للضعيف وتحديث القلب بفضل الله.", "الصبر في فترات الصمت يسبق أعظم عطاءات الله.", "وَلَسَوْفَ يُعْطِيكَ رَبُّكَ فَتَرْضَىٰ (الضحى: 5)"),
+        IslamicLesson("lesson_barakah_time", "سرّ البركة في الوقت واليوم", "دروس وعبر", 3, "كيف يبارك الله في ساعات يومك القليلة فتنجز فيها ما يعجز عنه غيرك؟", "البركة ليست في طول الساعات بل في صدق التوجه فيها. البكور بعد صلاة الفجر، وافتتاح اليوم بالأذكار والقرآن، وتجنّب إهدار الوقت في الجدل واللغو، كلها مفاتيح مضاعفة البركة.", "ابدأ يومك بالفجر والقرآن ترَ كيف يتسع وقتك وينشرح صدرك.", "وَقُرْآنَ الْفَجْرِ ۖ إِنَّ قُرْآنَ الْفَجْرِ كَانَ مَشْهُودًا (الإسراء: 78)"),
+        IslamicLesson("lesson_ibrahim", "ثقة إبراهيم عليه السلام حين أُلقي في النار", "قصص القرآن", 3, "حَسْبُنَا الله ونِعم الوكيل — الكلمة التي أطفأت ناراً أُججت لهلاك نبي.", "حين اشتد المكر بإبراهيم عليه السلام لم يكن معه جيش ولا نصير ظاهر، إلا يقينه بربه. فلمّا توكل على الله صادقاً، جاء الأمر الإلهي للنار: يا نار كوني برداً وسلاماً على إبراهيم.", "حين يصدق التوكل، يسخّر الله الأسباب التي كنت تراها سبباً للأذى لتكون برداً وسلاماً.", "قُلْنَا يَا نَارُ كُونِي بَرْدًا وَسَلَامًا عَلَىٰ إِبْرَاهِيمَ (الأنبياء: 69)"),
+        IslamicLesson("lesson_salawat", "فضل الصلاة على النبي ﷺ يوم الجمعة وكل يوم", "رقائق وأذكار", 2, "عبادة يسيرة اللسان عظيمة الأجر في كفاية الهم ومغفرة الذنب.", "من صلى على النبي ﷺ صلاة واحدة صلى الله عليه بها عشراً. وهي من أعظم أسباب انشراح الصدر، وتيسير الحاجات، وزيادة المحبة للنبي الكريم ﷺ، لا سيما في يوم الجمعة وليلتها.", "أكثر من الصلاة على النبي ﷺ في كل حين تكن من أقرب الناس منه مجلساً.", "يَا أَيُّهَا الَّذِينَ آمَنُوا صَلُّوا عَلَيْهِ وَسَلِّمُوا تَسْلِيمًا (الأحزاب: 56)")
+    )
+}

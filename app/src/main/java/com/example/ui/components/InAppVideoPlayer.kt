@@ -182,6 +182,54 @@ fun InAppVideoPlayerDialog(
                                 playbackSpeed = playbackSpeed,
                                 onRetry = { reloadKey++ }
                             )
+                            if (resolved.isAudioOnlyStream) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(bottom = 56.dp)
+                                        .background(
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                listOf(Sapphire900, Sapphire800.copy(alpha = 0.92f))
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(horizontal = 20.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Amber500.copy(alpha = 0.18f),
+                                            border = BorderStroke(1.dp, Amber500.copy(alpha = 0.6f)),
+                                            modifier = Modifier.size(58.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.VideoLibrary,
+                                                    contentDescription = null,
+                                                    tint = Amber500,
+                                                    modifier = Modifier.size(28.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = video.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = video.teacherName.ifBlank { "تلاوة قرآنية مباركة" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Amber500
+                                        )
+                                    }
+                                }
+                            }
                         } else {
                             EmbeddedWebVideoPlayer(
                                 key = "${resolved.playableUrl}_$reloadKey",

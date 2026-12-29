@@ -58,6 +58,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.BuildConfig
+import com.example.data.ApkValidationResult
 import com.example.data.AppUpdateConfig
 import com.example.data.DownloadState
 import com.example.data.InAppDownloadManager
@@ -127,12 +128,20 @@ fun MandatoryUpdateScreen(
                     downloadState = state
                     if (state is DownloadState.Completed) {
                         downloadedApk = state.file
-                        if (InAppDownloadManager.canInstallPackages(context)) {
-                            InAppDownloadManager.launchApkInstaller(context, state.file).onFailure { err ->
-                                installError = err.localizedMessage ?: "تعذّر فتح مثبت التطبيق."
+                        when (val validation = InAppDownloadManager.validateApkForInPlaceUpdate(context, state.file)) {
+                            is ApkValidationResult.Invalid -> {
+                                installError = validation.reasonAr
+                                waitingForInstallPermission = false
                             }
-                        } else {
-                            waitingForInstallPermission = true
+                            is ApkValidationResult.Ready -> {
+                                if (InAppDownloadManager.canInstallPackages(context)) {
+                                    InAppDownloadManager.launchApkInstaller(context, state.file).onFailure { err ->
+                                        installError = err.localizedMessage ?: "تعذّر فتح مثبت التطبيق."
+                                    }
+                                } else {
+                                    waitingForInstallPermission = true
+                                }
+                            }
                         }
                     }
                 }

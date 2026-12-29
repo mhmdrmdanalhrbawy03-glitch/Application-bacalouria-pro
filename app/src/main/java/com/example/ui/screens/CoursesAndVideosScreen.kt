@@ -63,13 +63,27 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import com.example.data.BuiltInBookGuide
+import com.example.data.BuiltInQuranContent
 import com.example.data.Course
 import com.example.data.CourseEnrollment
+import com.example.data.IslamicLesson
 import com.example.data.StudyMaterial
 import com.example.data.VideoLesson
 import com.example.ui.components.AcademyMediaImage
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.theme.Amber500
+import com.example.ui.theme.Amber600
+import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.Teal600
@@ -82,14 +96,27 @@ fun CoursesAndVideosScreen(
     videos: List<VideoLesson>,
     materials: List<StudyMaterial>,
     enrollments: List<CourseEnrollment>,
+    initialSubTab: Int = 0,
+    onConsumeInitialSubTab: () -> Unit = {},
     onOpenVideo: (VideoLesson) -> Unit,
     onOpenMaterial: (StudyMaterial) -> Unit,
     onRedeemCourse: (Course) -> Unit,
     onAddFromDashboard: (() -> Unit)? = null
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Courses, 1 = Videos, 2 = Files
+    var selectedTab by remember { mutableIntStateOf(initialSubTab.coerceIn(0, 3)) } // 0=Courses, 1=Recitations, 2=Books, 3=Lessons
     var selectedFilter by remember { mutableStateOf("الكل") }
+    var videoSearchQuery by remember { mutableStateOf("") }
+    var selectedReciterFilter by remember { mutableStateOf("الكل") }
     var inspectedCourse by remember { mutableStateOf<Course?>(null) }
+    var inspectedLesson by remember { mutableStateOf<IslamicLesson?>(null) }
+    var inspectedBook by remember { mutableStateOf<BuiltInBookGuide?>(null) }
+
+    LaunchedEffect(initialSubTab) {
+        if (initialSubTab in 0..3 && initialSubTab != selectedTab) {
+            selectedTab = initialSubTab
+            onConsumeInitialSubTab()
+        }
+    }
 
     val unlockedCourseIds = remember(enrollments) { enrollments.map { it.courseId }.toSet() }
     val courseMap = remember(courses) { courses.associateBy { it.id } }
@@ -125,32 +152,42 @@ fun CoursesAndVideosScreen(
             SegmentedButton(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
                 icon = {
                     Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             ) {
-                Text("الدورات (${courses.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("الدورات", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             SegmentedButton(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
                 icon = {
                     Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             ) {
-                Text("التلاوات (${videos.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("تلاوات", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             SegmentedButton(
                 selected = selectedTab == 2,
                 onClick = { selectedTab = 2 },
-                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
                 icon = {
                     Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             ) {
-                Text("الكتب (${materials.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("الكتب", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            SegmentedButton(
+                selected = selectedTab == 3,
+                onClick = { selectedTab = 3 },
+                shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
+                icon = {
+                    Icon(Icons.Rounded.Lightbulb, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            ) {
+                Text("عبر", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -361,6 +398,50 @@ fun CoursesAndVideosScreen(
                         .padding(top = 24.dp)
                 )
             } else {
+                val reciterFilters = remember(videos) {
+                    listOf("الكل") + videos.map { it.teacherName }.filter { it.isNotBlank() }.distinct()
+                }
+                val filteredVideos = remember(videos, videoSearchQuery, selectedReciterFilter) {
+                    videos.filter { v ->
+                        val q = videoSearchQuery.trim()
+                        val matchesQuery = q.isEmpty() ||
+                            v.title.contains(q, ignoreCase = true) ||
+                            v.teacherName.contains(q, ignoreCase = true) ||
+                            v.courseTitle.contains(q, ignoreCase = true)
+                        val matchesReciter = selectedReciterFilter == "الكل" || v.teacherName == selectedReciterFilter
+                        matchesQuery && matchesReciter
+                    }
+                }
+                OutlinedTextField(
+                    value = videoSearchQuery,
+                    onValueChange = { videoSearchQuery = it },
+                    placeholder = { Text("ابحث عن سورة أو قارئ...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (videoSearchQuery.isNotEmpty()) {
+                            IconButton(onClick = { videoSearchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "مسح")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(reciterFilters) { r ->
+                        FilterChip(
+                            selected = selectedReciterFilter == r,
+                            onClick = { selectedReciterFilter = r },
+                            label = { Text(r, maxLines = 1) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -368,7 +449,7 @@ fun CoursesAndVideosScreen(
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(videos, key = { it.id }) { video ->
+                    items(filteredVideos, key = { it.id }) { video ->
                         val linkedCourse = courseMap[video.courseId]
                         val videoLocked = linkedCourse != null &&
                             linkedCourse.paid &&
@@ -466,30 +547,69 @@ fun CoursesAndVideosScreen(
                     }
                 }
             }
-        } else {
-            if (materials.isEmpty()) {
-                EmptyStateCard(
-                    title = "مكتبة الكتب والملخصات فارغة",
-                    description = if (onAddFromDashboard != null) {
-                        "أضف كتب التجويد، ملخصات التفسير، وجداول الحفظ بصيغة PDF من لوحة الإدارة."
-                    } else {
-                        "ستتوفر الكتب والملخصات القرآنية هنا فور إضافتها من الإدارة."
-                    },
-                    icon = Icons.Rounded.Description,
-                    actionLabel = if (onAddFromDashboard != null) "إضافة ملف من لوحة التحكم" else null,
-                    onAction = onAddFromDashboard,
-                    modifier = Modifier
-                        .widthIn(max = 600.dp)
-                        .padding(top = 24.dp)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 820.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+        } else if (selectedTab == 2) {
+            val builtInBooks = BuiltInQuranContent.builtInBooks
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 820.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Text(
+                        text = "كتيبات وملخصات جاهزة بدون إنترنت",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Sapphire800
+                    )
+                }
+                items(builtInBooks, key = { it.id }) { book ->
+                    Surface(
+                        onClick = { inspectedBook = book },
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, Teal600.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Sapphire800.copy(alpha = 0.1f),
+                                modifier = Modifier.size(54.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = Sapphire800, modifier = Modifier.size(26.dp))
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(book.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Spacer(modifier = Modifier.height(5.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Surface(shape = RoundedCornerShape(6.dp), color = Teal600.copy(alpha = 0.12f)) {
+                                        Text(book.category, style = MaterialTheme.typography.labelSmall, color = Teal600, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                                    }
+                                    Text("${book.pagesLabel} • بدون إنترنت", style = MaterialTheme.typography.labelSmall, color = SuccessGreen)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (materials.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "ملفات وكتب السحابة المرفوعة",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Sapphire800
+                        )
+                    }
                     items(materials, key = { it.id }) { mat ->
                         val linkedCourse = courseMap[mat.courseId]
                         val matLocked = linkedCourse != null &&
@@ -584,6 +704,199 @@ fun CoursesAndVideosScreen(
                             }
                         }
                     }
+                }
+            }
+        } else {
+            val lessons = BuiltInQuranContent.lessonsAndReflections
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 820.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(lessons, key = { it.id }) { lesson ->
+                    Surface(
+                        onClick = { inspectedLesson = lesson },
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, Amber600.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Sapphire800.copy(alpha = 0.1f)
+                                ) {
+                                    Text(
+                                        text = lesson.category,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Sapphire800,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "${lesson.readMinutes} دقائق قراءة",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Teal600
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = lesson.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Sapphire900
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = lesson.summary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Amber500.copy(alpha = 0.14f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "العبرة: ${lesson.keyLesson}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Amber600,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    inspectedLesson?.let { lesson ->
+        ModalBottomSheet(
+            onDismissRequest = { inspectedLesson = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(shape = RoundedCornerShape(50), color = Teal600.copy(alpha = 0.14f)) {
+                    Text(
+                        text = "${lesson.category} • ${lesson.readMinutes} دقائق",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Teal600,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    text = lesson.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Sapphire900
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Sapphire800.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, Amber600.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = lesson.referenceAyah,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Sapphire800,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+                Text(
+                    text = lesson.body,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Amber500.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, Amber600.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("الدرس والعبرة العملية", style = MaterialTheme.typography.labelLarge, color = Amber600, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(lesson.keyLesson, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    }
+                }
+                Button(
+                    onClick = { inspectedLesson = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = Sapphire800, contentColor = Amber500),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("تمت القراءة", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    inspectedBook?.let { book ->
+        ModalBottomSheet(
+            onDismissRequest = { inspectedBook = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(shape = RoundedCornerShape(50), color = Teal600.copy(alpha = 0.14f)) {
+                    Text(
+                        text = "${book.category} • ${book.pagesLabel} • متاح بدون إنترنت",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Teal600,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Text(book.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Sapphire900)
+                Text(book.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                book.chapters.forEach { (heading, content) ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, Sapphire800.copy(alpha = 0.12f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(heading, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Sapphire800)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(content, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+                Button(
+                    onClick = { inspectedBook = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = Sapphire800, contentColor = Amber500),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("إغلاق الكتاب", fontWeight = FontWeight.Bold)
                 }
             }
         }
