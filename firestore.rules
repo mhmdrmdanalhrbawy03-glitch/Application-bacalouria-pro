@@ -258,6 +258,8 @@ service cloud.firestore {
         isOptionalString(data, 'releaseNotes', 1000) &&
         isOptionalString(data, 'apkUrl', 500) &&
         isOptionalString(data, 'fileSizeLabel', 30) &&
+        isOptionalString(data, 'githubRepo', 120) &&
+        isOptionalBool(data, 'autoCheckGitHub') &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -473,7 +475,8 @@ service cloud.firestore {
           incoming().keys().hasOnly([
             'userId', 'latestVersionCode', 'minRequiredVersionCode',
             'latestVersionName', 'title', 'releaseNotes', 'apkUrl',
-            'fileSizeLabel', 'mandatory', 'createdAt', 'updatedAt'
+            'fileSizeLabel', 'githubRepo', 'autoCheckGitHub', 'mandatory',
+            'createdAt', 'updatedAt'
           ]) &&
           incoming().userId == request.auth.uid &&
           isValidAppUpdateConfig(incoming());
@@ -483,7 +486,8 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'latestVersionCode', 'minRequiredVersionCode',
             'latestVersionName', 'title', 'releaseNotes', 'apkUrl',
-            'fileSizeLabel', 'mandatory', 'updatedAt'
+            'fileSizeLabel', 'githubRepo', 'autoCheckGitHub', 'mandatory',
+            'updatedAt'
           ]);
         allow delete: if isPlatformOwner() && academyId == 'main' && configId == 'config';
       }

@@ -108,7 +108,7 @@ fun UserAccountSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = displayName.ifBlank { "عضو الأكاديمية" },
+                text = displayName.ifBlank { "عضو نور القرآن" },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -167,7 +167,7 @@ fun UserAccountSheet(
                         Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = Teal600, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.height(4.dp))
                         Text("$enrolledCount", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("كورسات مفعلة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("دورات مفعلة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Surface(
@@ -182,7 +182,7 @@ fun UserAccountSheet(
                         Icon(Icons.Rounded.Quiz, contentDescription = null, tint = Amber500, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.height(4.dp))
                         Text("$examsCount", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("امتحانات مكتملة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("اختبارات مكتملة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -223,7 +223,7 @@ fun UserAccountSheet(
                         Icon(Icons.Rounded.Shield, contentDescription = null, tint = Teal600, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "حساب طالب — لوحة الإدارة مخصصة للمالك والمشرفين المعتمدين فقط.",
+                            text = "حساب دارس — لوحة الإدارة مخصصة للمالك والمشرفين المعتمدين فقط.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

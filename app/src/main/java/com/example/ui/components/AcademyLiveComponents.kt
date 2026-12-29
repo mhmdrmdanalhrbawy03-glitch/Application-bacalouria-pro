@@ -207,7 +207,7 @@ fun AnimatedAvailableTeachersHeader(
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "المدرسون المتاحون الآن",
+                        text = "القرّاء والمعلمون المتاحون",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -345,13 +345,13 @@ fun QuickRenameAcademyDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تغيير اسم الأكاديمية السريع", style = MaterialTheme.typography.titleLarge) },
+        title = { Text("تعديل اسم المنصة السريع", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("اسم الأكاديمية أو السنتر *") },
+                    label = { Text("اسم المنصة *") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -606,7 +606,7 @@ fun TeacherQuickSheet(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("استعراض كورسات المدرس")
+                Text("استعراض دروس القارئ / المعلم")
             }
         }
     }

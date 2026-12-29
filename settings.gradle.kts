@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "ManarAcademy"
+rootProject.name = "NoorAlQuran"
 
 include(":app")

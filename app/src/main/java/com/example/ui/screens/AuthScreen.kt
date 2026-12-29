@@ -24,9 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +73,7 @@ fun AuthScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Sapphire900, Sapphire800, Color(0xFF0A2438))
+                    colors = listOf(Sapphire900, Sapphire800, Color(0xFF063226))
                 )
             )
     ) {
@@ -137,9 +138,9 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "منصة تعليمية آمنة بنظام الصلاحيات",
+                        text = "مصحف وتلاوات ودروس وأذكار",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.88f)
+                        color = Color.White.copy(alpha = 0.90f)
                     )
                 }
             }
@@ -160,16 +161,16 @@ fun AuthScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.School,
-                            contentDescription = "شعار منار أكاديمي",
+                            imageVector = Icons.Rounded.MenuBook,
+                            contentDescription = "شعار نور القرآن",
                             tint = Amber500,
                             modifier = Modifier.size(40.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "منار أكاديمي",
+                    text = "نور القرآن",
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
@@ -177,9 +178,9 @@ fun AuthScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "تجربة تعليمية راقية تجمع الكورسات، المحاضرات المرئية، الملازم، والامتحانات التفاعلية في مكان واحد.",
+                    text = "اقرأ وارتقِ — المصحف الشريف كاملاً بالرسم العثماني، التفسير الميسر، تلاوات خاشعة، دروس التجويد، والأذكار اليومية.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = Color.White.copy(alpha = 0.80f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
@@ -188,9 +189,9 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    AuthFeatureChip(Icons.Rounded.AutoStories, "كورسات", Teal500, Modifier.weight(1f))
-                    AuthFeatureChip(Icons.Rounded.PlayCircle, "فيديوهات", Amber500, Modifier.weight(1f))
-                    AuthFeatureChip(Icons.Rounded.Quiz, "امتحانات", Teal500, Modifier.weight(1f))
+                    AuthFeatureChip(Icons.Rounded.MenuBook, "المصحف", Teal500, Modifier.weight(1f))
+                    AuthFeatureChip(Icons.Rounded.PlayCircle, "التلاوات", Amber500, Modifier.weight(1f))
+                    AuthFeatureChip(Icons.Rounded.Spa, "الأذكار", Teal500, Modifier.weight(1f))
                 }
             }
 
@@ -215,9 +216,9 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "سجّل الدخول بحساب Google لمتابعة دروسك وحفظ نتائجك.",
+                        text = "سجّل الدخول بحساب Google لحفظ علاماتك ونتائجك ومتابعة وردك اليومي.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = Color.White.copy(alpha = 0.74f),
                         textAlign = TextAlign.Center
                     )
 

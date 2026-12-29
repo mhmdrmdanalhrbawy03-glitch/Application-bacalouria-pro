@@ -13,11 +13,19 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
+    val ciVersionCode = (System.getenv("APP_VERSION_CODE") ?: "1").toIntOrNull()?.coerceAtLeast(1) ?: 1
+    val ciVersionName = (System.getenv("APP_VERSION_NAME") ?: "1.0").trim().ifBlank { "1.0" }
+    val ciGitHubRepo = (System.getenv("GITHUB_REPOSITORY") ?: "").trim().replace("\"", "")
+    val ciCommitSha = (System.getenv("BUILD_COMMIT_SHA") ?: "").trim().take(12).replace("\"", "")
+
     applicationId = "com.aistudio.manaracademy.rkpvtn"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = ciVersionCode
+    versionName = ciVersionName
+
+    buildConfigField("String", "GITHUB_REPOSITORY", "\"$ciGitHubRepo\"")
+    buildConfigField("String", "BUILD_COMMIT_SHA", "\"$ciCommitSha\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -107,14 +115,14 @@ dependencies {
   // implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
-  // implementation(libs.firebase.ai)
+  implementation(libs.firebase.ai)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
-  // implementation(libs.firebase.appcheck.recaptcha)
-  // implementation(libs.firebase.appcheck.debug)
+  implementation(libs.firebase.appcheck.recaptcha)
+  implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.androidx.media3.exoplayer)

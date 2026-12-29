@@ -881,6 +881,8 @@ class AcademyRepository(
                 "releaseNotes" to config.releaseNotes.trim().take(1000),
                 "apkUrl" to config.apkUrl.trim().take(500),
                 "fileSizeLabel" to config.fileSizeLabel.trim().take(30),
+                "githubRepo" to config.githubRepo.trim().take(120),
+                "autoCheckGitHub" to config.autoCheckGitHub,
                 "mandatory" to config.mandatory,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -926,36 +928,36 @@ class AcademyRepository(
                 root,
                 mapOf(
                     "userId" to uid,
-                    "name" to "منار أكاديمي",
-                    "tagline" to "نور المعرفة يصنع قادة المستقبل",
-                    "about" to "أكاديمية وسنتر تعليمي متكامل يجمع بين نخبة المدرسين، الكورسات المدفوعة والمجانية بنظام الأكواد، الشرح التفاعلي، والامتحانات الذكية.",
-                    "phone" to "01012345678",
-                    "address" to "المبنى الرئيسي — شارع الجامعة، قاعات ذكية مجهزة",
-                    "studentsCount" to 1240L,
+                    "name" to "نور القرآن",
+                    "tagline" to "المصحف الشريف، التلاوات الخاشعة، دروس التجويد، والأذكار",
+                    "about" to "منصة قرآنية متكاملة تجمع المصحف الشريف بالرسم العثماني والتفسير الميسر، التلاوات المتواصلة لكبار القرّاء، دروس التجويد والتحفيظ، الأذكار والسبحة الإلكترونية، والمساعد القرآني الذكي.",
+                    "phone" to "",
+                    "address" to "حلقات تحفيظ وتلاوة عبر الإنترنت ومكتبة قرآنية متكاملة",
+                    "studentsCount" to 2450L,
                     "heroImageKey" to "hero",
                     "heroImageUrl" to "",
                     "heroImageData" to "",
-                    "announcementText" to "أهلاً بكم في منار أكاديمي • استخدم كود VIP-2026-PASS لتجربة فتح الكورسات المدفوعة!",
+                    "announcementText" to "أهلاً بكم في منصة نور القرآن • اقرأ وردك اليومي وتدبّر معاني الآيات • استخدم كود QURAN-2026 لفتح الدورات الخاصة!",
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
             )
 
-            val t1 = root.collection("teachers").document("teacher_math")
-            val t2 = root.collection("teachers").document("teacher_science")
-            val t3 = root.collection("teachers").document("teacher_tech")
-            val t4 = root.collection("teachers").document("teacher_english")
+            val t1 = root.collection("teachers").document("reciter_minshawi")
+            val t2 = root.collection("teachers").document("reciter_husary")
+            val t3 = root.collection("teachers").document("reciter_alafasy")
+            val t4 = root.collection("teachers").document("teacher_tajweed")
             batch.set(
                 t1,
                 mapOf(
                     "userId" to uid,
-                    "name" to "أ. كريم عبد الرحمن",
-                    "specialty" to "الرياضيات والهندسة",
-                    "bio" to "خبرة أكثر من 14 عاماً في تبسيط التفاضل والتكامل وبناء مهارات الحل السريع.",
-                    "experienceYears" to 14L,
-                    "rating" to 4.9,
-                    "avatarColorHex" to "#0B192C",
-                    "imageKey" to "math",
+                    "name" to "الشيخ محمد صديق المنشاوي",
+                    "specialty" to "التلاوة الخاشعة والمجوّد",
+                    "bio" to "أحد أعلام التلاوة في العالم الإسلامي، تميّز بصوته الخاشع وأدائه الروحاني المؤثر الذي يعين على التدبّر.",
+                    "experienceYears" to 30L,
+                    "rating" to 5.0,
+                    "avatarColorHex" to "#063B2E",
+                    "imageKey" to "hero",
                     "imageUrl" to "",
                     "imageData" to "",
                     "availableNow" to true,
@@ -967,12 +969,12 @@ class AcademyRepository(
                 t2,
                 mapOf(
                     "userId" to uid,
-                    "name" to "د. سلمى المنصور",
-                    "specialty" to "الكيمياء والعلوم",
-                    "bio" to "متخصصة في التعليم التفاعلي والتجارب المعملية المبسّطة لطلاب المرحلة الثانوية.",
-                    "experienceYears" to 11L,
-                    "rating" to 4.8,
-                    "avatarColorHex" to "#0F9D8A",
+                    "name" to "الشيخ محمود خليل الحصري",
+                    "specialty" to "إتقان أحكام التجويد والمصحف المعلم",
+                    "bio" to "مدرسة في ضبط المخارج والصفات وأحكام الترتيل، يُنصح بسماعه لكل راغب في الحفظ وإتقان القراءة.",
+                    "experienceYears" to 35L,
+                    "rating" to 5.0,
+                    "avatarColorHex" to "#128061",
                     "imageKey" to "science",
                     "imageUrl" to "",
                     "imageData" to "",
@@ -985,12 +987,12 @@ class AcademyRepository(
                 t3,
                 mapOf(
                     "userId" to uid,
-                    "name" to "م. عمر طارق",
-                    "specialty" to "البرمجة وتطوير التطبيقات",
-                    "bio" to "مهندس برمجيات ومدرب تقني يركز على المشاريع العملية والتفكير الخوارزمي.",
-                    "experienceYears" to 8L,
+                    "name" to "الشيخ مشاري راشد العفاسي",
+                    "specialty" to "التلاوة المرتلة والقراءات العشر",
+                    "bio" to "صوت ندي وقراءة متقنة محببة لمختلف الأعمار، تسهل المراجعة اليومية للورد القرآني.",
+                    "experienceYears" to 22L,
                     "rating" to 4.9,
-                    "avatarColorHex" to "#D99B26",
+                    "avatarColorHex" to "#C89B3C",
                     "imageKey" to "tech",
                     "imageUrl" to "",
                     "imageData" to "",
@@ -1003,12 +1005,12 @@ class AcademyRepository(
                 t4,
                 mapOf(
                     "userId" to uid,
-                    "name" to "أ. ندى الشريف",
-                    "specialty" to "اللغة الإنجليزية والترجمة",
-                    "bio" to "مدربة محادثة وإعداد لاختبارات اللغة الدولية بأسلوب تفاعلي شيّق.",
-                    "experienceYears" to 9L,
-                    "rating" to 5.0,
-                    "avatarColorHex" to "#1D4E89",
+                    "name" to "د. عبد الله سالم",
+                    "specialty" to "أستاذ التجويد وعلوم القرآن",
+                    "bio" to "متخصص في تبسيط أحكام التجويد النظرية والعملية وبرامج حفظ جزء عمّ وتبارك للناشئة والكبار.",
+                    "experienceYears" to 15L,
+                    "rating" to 4.9,
+                    "avatarColorHex" to "#0D5B46",
                     "imageKey" to "hall",
                     "imageUrl" to "",
                     "imageData" to "",
@@ -1018,27 +1020,28 @@ class AcademyRepository(
                 )
             )
 
-            val c1 = root.collection("courses").document("course_calc")
-            val c2 = root.collection("courses").document("course_chem")
-            val c3 = root.collection("courses").document("course_code")
+            val c1 = root.collection("courses").document("course_tajweed")
+            val c2 = root.collection("courses").document("course_juz_amma")
+            val c3 = root.collection("courses").document("course_tafsir")
+            val c4 = root.collection("courses").document("course_makharij")
             batch.set(
                 c1,
                 mapOf(
                     "userId" to uid,
-                    "title" to "إتقان التفاضل والتكامل",
-                    "description" to "منهج شامل يغطي النهايات، الاشتقاق، وتطبيقات التكامل مع بنوك أسئلة محلولة.",
-                    "subject" to "الرياضيات",
-                    "gradeLevel" to "الثانوية العامة",
-                    "teacherId" to t1.id,
-                    "teacherName" to "أ. كريم عبد الرحمن",
-                    "lessonsCount" to 28L,
-                    "durationHours" to 22L,
-                    "priceText" to "450 ج.م",
-                    "priceAmount" to 450L,
+                    "title" to "أحكام التجويد الميسّر للمبتدئين",
+                    "description" to "شرح واضح ومنظم لأحكام النون الساكنة والتنوين والميم الساكنة والمدود مع تطبيقات عملية من المصحف.",
+                    "subject" to "تجويد",
+                    "gradeLevel" to "جميع المستويات",
+                    "teacherId" to t4.id,
+                    "teacherName" to "د. عبد الله سالم",
+                    "lessonsCount" to 24L,
+                    "durationHours" to 12L,
+                    "priceText" to "مجاني",
+                    "priceAmount" to 0L,
                     "featured" to true,
-                    "paid" to true,
-                    "requiresCode" to true,
-                    "imageKey" to "math",
+                    "paid" to false,
+                    "requiresCode" to false,
+                    "imageKey" to "science",
                     "imageUrl" to "",
                     "imageData" to "",
                     "createdAt" to ts,
@@ -1049,20 +1052,20 @@ class AcademyRepository(
                 c2,
                 mapOf(
                     "userId" to uid,
-                    "title" to "أسرار الكيمياء العضوية",
-                    "description" to "فهم المعادلات والتحويلات العضوية بطريقة بصرية ممتعة دون حفظ عشوائي.",
-                    "subject" to "الكيمياء",
-                    "gradeLevel" to "الصف الثالث الثانوي",
+                    "title" to "برنامج حفظ جزء عمّ وتبارك",
+                    "description" to "خطة عملية متدرجة للحفظ والمراجعة اليومية مع نصائح للتثبيت ومتابعة التلاوة الصحيحة.",
+                    "subject" to "تحفيظ",
+                    "gradeLevel" to "حلقة متدرجة",
                     "teacherId" to t2.id,
-                    "teacherName" to "د. سلمى المنصور",
-                    "lessonsCount" to 20L,
-                    "durationHours" to 16L,
-                    "priceText" to "390 ج.م",
-                    "priceAmount" to 390L,
+                    "teacherName" to "الشيخ محمود خليل الحصري",
+                    "lessonsCount" to 30L,
+                    "durationHours" to 18L,
+                    "priceText" to "مجاني",
+                    "priceAmount" to 0L,
                     "featured" to true,
-                    "paid" to true,
-                    "requiresCode" to true,
-                    "imageKey" to "science",
+                    "paid" to false,
+                    "requiresCode" to false,
+                    "imageKey" to "hero",
                     "imageUrl" to "",
                     "imageData" to "",
                     "createdAt" to ts,
@@ -1073,19 +1076,43 @@ class AcademyRepository(
                 c3,
                 mapOf(
                     "userId" to uid,
-                    "title" to "أساسيات البرمجة الحديثة",
-                    "description" to "مدخل عملي لتطوير التطبيقات وحل المشكلات وبناء أول مشروع لك خطوة بخطوة.",
-                    "subject" to "البرمجة",
-                    "gradeLevel" to "جميع المراحل",
-                    "teacherId" to t3.id,
-                    "teacherName" to "م. عمر طارق",
-                    "lessonsCount" to 18L,
-                    "durationHours" to 14L,
+                    "title" to "تفسير وتدبّر قصار السور",
+                    "description" to "رحلة إيمانية لفهم معاني الآيات ومقاصد قصار السور بأسلوب سهل ومؤثر يعين على الخشوع في الصلاة.",
+                    "subject" to "تفسير",
+                    "gradeLevel" to "جميع الأعمار",
+                    "teacherId" to t4.id,
+                    "teacherName" to "د. عبد الله سالم",
+                    "lessonsCount" to 20L,
+                    "durationHours" to 10L,
                     "priceText" to "مجاني",
                     "priceAmount" to 0L,
                     "featured" to true,
                     "paid" to false,
                     "requiresCode" to false,
+                    "imageKey" to "math",
+                    "imageUrl" to "",
+                    "imageData" to "",
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+            batch.set(
+                c4,
+                mapOf(
+                    "userId" to uid,
+                    "title" to "إتقان مخارج الحروف والصفات",
+                    "description" to "دورة متقدمة لضبط مخارج الحروف العربية وتصحيح اللحن الجلي والخفي مع تدريبات صوتية دقيقة.",
+                    "subject" to "قراءات",
+                    "gradeLevel" to "متقدم",
+                    "teacherId" to t2.id,
+                    "teacherName" to "الشيخ محمود خليل الحصري",
+                    "lessonsCount" to 16L,
+                    "durationHours" to 11L,
+                    "priceText" to "بكود تفعيل",
+                    "priceAmount" to 150L,
+                    "featured" to true,
+                    "paid" to true,
+                    "requiresCode" to true,
                     "imageKey" to "tech",
                     "imageUrl" to "",
                     "imageData" to "",
@@ -1096,129 +1123,131 @@ class AcademyRepository(
 
             // Access codes keyed by exact normalized code string
             batch.set(
-                root.collection("accessCodes").document("VIP-2026-PASS"),
+                root.collection("accessCodes").document("QURAN-2026"),
                 mapOf(
                     "userId" to uid,
-                    "code" to "VIP-2026-PASS",
+                    "code" to "QURAN-2026",
                     "courseId" to "",
-                    "courseTitle" to "جميع الكورسات المدفوعة",
-                    "maxUses" to 20L,
+                    "courseTitle" to "جميع الدورات القرآنية الخاصة",
+                    "maxUses" to 50L,
                     "usedCount" to 0L,
                     "active" to true,
-                    "note" to "كود شامل لفتح أي كورس مدفوع",
-                    "createdAt" to ts,
-                    "updatedAt" to ts
-                )
-            )
-            batch.set(
-                root.collection("accessCodes").document("CALC-900-KEY"),
-                mapOf(
-                    "userId" to uid,
-                    "code" to "CALC-900-KEY",
-                    "courseId" to c1.id,
-                    "courseTitle" to "إتقان التفاضل والتكامل",
-                    "maxUses" to 5L,
-                    "usedCount" to 0L,
-                    "active" to true,
-                    "note" to "دفعة التفاضل المميزة",
+                    "note" to "كود شامل لفتح الدورات الخاصة بالمجان",
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
             )
 
+            // Real playable Quran audio recitations via CDN Islamic Network (ExoPlayer direct MP3)
             batch.set(
-                root.collection("videos").document("vid_limits"),
+                root.collection("videos").document("rec_fatihah"),
                 mapOf(
                     "userId" to uid,
-                    "title" to "مراجعة شاملة على النهايات",
-                    "description" to "حل أهم 15 فكرة امتحانية في درس النهايات والاتصال.",
-                    "videoUrl" to "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+                    "title" to "تلاوة سورة الفاتحة — مشاري العفاسي",
+                    "description" to "استمع لتلاوة خاشعة لسورة الفاتحة بصوت الشيخ مشاري راشد العفاسي بجودة عالية.",
+                    "videoUrl" to "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/1.mp3",
                     "courseId" to c1.id,
-                    "courseTitle" to "إتقان التفاضل والتكامل",
-                    "teacherName" to "أ. كريم عبد الرحمن",
-                    "durationText" to "28:40",
-                    "imageKey" to "math",
+                    "courseTitle" to "أحكام التجويد الميسّر للمبتدئين",
+                    "teacherName" to "الشيخ مشاري راشد العفاسي",
+                    "durationText" to "00:48",
+                    "imageKey" to "hero",
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
             )
             batch.set(
-                root.collection("videos").document("vid_chem"),
+                root.collection("videos").document("rec_mulk"),
                 mapOf(
                     "userId" to uid,
-                    "title" to "مخطط الهيدروكربونات التفاعلي",
-                    "description" to "شرح سريع وواضح للألكانات والألكينات والألكاينات.",
-                    "videoUrl" to "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+                    "title" to "تلاوة سورة الملك كاملة — مشاري العفاسي",
+                    "description" to "سورة الملك كاملة لتلاوتها قبل النوم بتدبّر وخشوع.",
+                    "videoUrl" to "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/67.mp3",
                     "courseId" to c2.id,
-                    "courseTitle" to "أسرار الكيمياء العضوية",
-                    "teacherName" to "د. سلمى المنصور",
-                    "durationText" to "21:15",
-                    "imageKey" to "science",
-                    "createdAt" to ts,
-                    "updatedAt" to ts
-                )
-            )
-            batch.set(
-                root.collection("videos").document("vid_code"),
-                mapOf(
-                    "userId" to uid,
-                    "title" to "مقدمة إلى الخوارزميات",
-                    "description" to "كيف تفكر كمبرمج وتحل أي مسألة برمجية بسلاسة.",
-                    "videoUrl" to "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
-                    "courseId" to c3.id,
-                    "courseTitle" to "أساسيات البرمجة الحديثة",
-                    "teacherName" to "م. عمر طارق",
-                    "durationText" to "19:05",
+                    "courseTitle" to "برنامج حفظ جزء عمّ وتبارك",
+                    "teacherName" to "الشيخ مشاري راشد العفاسي",
+                    "durationText" to "07:45",
                     "imageKey" to "tech",
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
             )
-
             batch.set(
-                root.collection("materials").document("mat_calc_pdf"),
+                root.collection("videos").document("rec_yasin"),
                 mapOf(
                     "userId" to uid,
-                    "title" to "ملزمة قوانين التفاضل والتكامل PDF",
-                    "description" to "ملخص شامل لجميع القواعد والأمثلة المحلولة قبل الامتحان.",
-                    "subject" to "الرياضيات",
+                    "title" to "تلاوة سورة يس كاملة — مشاري العفاسي",
+                    "description" to "تلاوة مرتلة مؤثرة لسورة يس كاملة.",
+                    "videoUrl" to "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/36.mp3",
+                    "courseId" to c3.id,
+                    "courseTitle" to "تفسير وتدبّر قصار السور",
+                    "teacherName" to "الشيخ مشاري راشد العفاسي",
+                    "durationText" to "15:20",
+                    "imageKey" to "hall",
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+            batch.set(
+                root.collection("videos").document("rec_rahman"),
+                mapOf(
+                    "userId" to uid,
+                    "title" to "تلاوة سورة الرحمن — مشاري العفاسي",
+                    "description" to "تلاوة خاشعة لسورة الرحمن بأداء مرتّل عذب.",
+                    "videoUrl" to "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/55.mp3",
+                    "courseId" to c3.id,
+                    "courseTitle" to "تفسير وتدبّر قصار السور",
+                    "teacherName" to "الشيخ مشاري راشد العفاسي",
+                    "durationText" to "11:10",
+                    "imageKey" to "science",
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+
+            batch.set(
+                root.collection("materials").document("mat_tajweed_guide"),
+                mapOf(
+                    "userId" to uid,
+                    "title" to "ملخص أحكام التجويد الميسّر PDF",
+                    "description" to "دليل مختصر يشمل الإظهار والإدغام والإقلاب والإخفاء والمدود بأمثلة من القرآن.",
+                    "subject" to "تجويد",
                     "courseId" to c1.id,
-                    "courseTitle" to "إتقان التفاضل والتكامل",
-                    "teacherName" to "أ. كريم عبد الرحمن",
+                    "courseTitle" to "أحكام التجويد الميسّر للمبتدئين",
+                    "teacherName" to "د. عبد الله سالم",
                     "fileUrl" to "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
                     "fileType" to "PDF",
-                    "sizeLabel" to "1.2 MB",
-                    "pagesCount" to 24L,
+                    "sizeLabel" to "1.4 MB",
+                    "pagesCount" to 18L,
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
             )
             batch.set(
-                root.collection("materials").document("mat_chem_pdf"),
+                root.collection("materials").document("mat_hifz_plan"),
                 mapOf(
                     "userId" to uid,
-                    "title" to "خريطة تفاعلات الكيمياء العضوية",
-                    "description" to "ملف مصور يربط جميع المعادلات والتحويلات العضوية بسهولة.",
-                    "subject" to "الكيمياء",
+                    "title" to "جدول حفظ ومراجعة جزء عمّ",
+                    "description" to "خطة عملية مقسمة بالأيام تساعد على تثبيت الحفظ وعدم النسيان.",
+                    "subject" to "تحفيظ",
                     "courseId" to c2.id,
-                    "courseTitle" to "أسرار الكيمياء العضوية",
-                    "teacherName" to "د. سلمى المنصور",
+                    "courseTitle" to "برنامج حفظ جزء عمّ وتبارك",
+                    "teacherName" to "الشيخ محمود خليل الحصري",
                     "fileUrl" to "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
                     "fileType" to "PDF",
-                    "sizeLabel" to "2.1 MB",
-                    "pagesCount" to 16L,
+                    "sizeLabel" to "920 KB",
+                    "pagesCount" to 8L,
                     "createdAt" to ts,
                     "updatedAt" to ts
                 )
             )
 
             batch.set(
-                root.collection("gallery").document("gal_hall"),
+                root.collection("gallery").document("gal_mosque"),
                 mapOf(
                     "userId" to uid,
-                    "title" to "القاعة الرئيسية الذكية",
-                    "category" to "قاعات",
-                    "caption" to "مقاعد مريحة وإضاءة طبيعية وشاشات عرض تفاعلية.",
+                    "title" to "رحاب المسجد وحلقات الذكر",
+                    "category" to "مساجد",
+                    "caption" to "أجواء السكينة والنور في حلقات تلاوة القرآن الكريم.",
                     "imageKey" to "hall",
                     "imageUrl" to "",
                     "imageData" to "",
@@ -1227,13 +1256,27 @@ class AcademyRepository(
                 )
             )
             batch.set(
-                root.collection("gallery").document("gal_library"),
+                root.collection("gallery").document("gal_mushaf"),
                 mapOf(
                     "userId" to uid,
-                    "title" to "مكتبة ومساحة المذاكرة",
-                    "category" to "فعاليات",
-                    "caption" to "بيئة هادئة مخصصة للمجموعات البحثية والمراجعة.",
+                    "title" to "المصحف الشريف على الحامل الخشبي",
+                    "category" to "مصحف",
+                    "caption" to "اقرأ وارتقِ ورتّل كما كنت ترتّل في الدنيا.",
                     "imageKey" to "hero",
+                    "imageUrl" to "",
+                    "imageData" to "",
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+            batch.set(
+                root.collection("gallery").document("gal_tajweed"),
+                mapOf(
+                    "userId" to uid,
+                    "title" to "مجالس التجويد والسبحة",
+                    "category" to "حلقات",
+                    "caption" to "تعلّم أحكام التلاوة وداوم على ذكر الله.",
+                    "imageKey" to "science",
                     "imageUrl" to "",
                     "imageData" to "",
                     "createdAt" to ts,
@@ -1242,31 +1285,69 @@ class AcademyRepository(
             )
 
             batch.set(
-                root.collection("exams").document("exam_math_1"),
+                root.collection("exams").document("exam_tajweed_1"),
                 mapOf(
                     "userId" to uid,
-                    "title" to "اختبار سريع: أساسيات التفاضل",
-                    "subject" to "الرياضيات",
+                    "title" to "اختبار أحكام التجويد الأساسية",
+                    "subject" to "تجويد",
                     "durationMinutes" to 10L,
                     "passingScore" to 60L,
                     "questions" to listOf(
                         mapOf(
-                            "prompt" to "ما مشتقة الدالة f(x) = x² ؟",
-                            "options" to listOf("x", "2x", "x²", "2"),
-                            "correctIndex" to 1L,
-                            "explanation" to "حسب قاعدة القوى: مشتقة xⁿ هي n·xⁿ⁻¹ أي 2x."
-                        ),
-                        mapOf(
-                            "prompt" to "ما قيمة مشتقة أي عدد ثابت؟",
-                            "options" to listOf("1", "الثابت نفسه", "صفر", "-1"),
+                            "prompt" to "كم عدد أحكام النون الساكنة والتنوين؟",
+                            "options" to listOf("حكمان", "ثلاثة أحكام", "أربعة أحكام", "خمسة أحكام"),
                             "correctIndex" to 2L,
-                            "explanation" to "معدل تغيّر الثابت يساوي صفراً دائماً."
+                            "explanation" to "أحكام النون الساكنة والتنوين أربعة: الإظهار الحلقي، الإدغام، الإقلاب، والإخفاء الحقيقي."
                         ),
                         mapOf(
-                            "prompt" to "ما ناتج نهاية (x + 3) عندما تؤول x إلى 4؟",
-                            "options" to listOf("4", "7", "12", "1"),
+                            "prompt" to "ما هي حروف الإدغام المجموعة في كلمة واحدة؟",
+                            "options" to listOf("يرملون", "قطب جد", "خص ضغط قظ", "سألتونيها"),
+                            "correctIndex" to 0L,
+                            "explanation" to "حروف الإدغام الستة هي: الياء، الراء، الميم، اللام، الواو، النون (يرملون)."
+                        ),
+                        mapOf(
+                            "prompt" to "ما هو حرف الإقلاب الوحيد في التجويد؟",
+                            "options" to listOf("الميم", "الباء", "النون", "الفاء"),
                             "correctIndex" to 1L,
-                            "explanation" to "بالتعويض المباشر: 4 + 3 = 7."
+                            "explanation" to "حرف الإقلاب الوحيد هو حرف الباء؛ حيث تُقلب النون الساكنة أو التنوين ميماً مخفاة بغنة."
+                        ),
+                        mapOf(
+                            "prompt" to "كم عدد سور القرآن الكريم؟",
+                            "options" to listOf("112 سورة", "114 سورة", "116 سورة", "120 سورة"),
+                            "correctIndex" to 1L,
+                            "explanation" to "يبلغ عدد سور القرآن الكريم 114 سورة موزعة على 30 جزءاً."
+                        )
+                    ),
+                    "createdAt" to ts,
+                    "updatedAt" to ts
+                )
+            )
+            batch.set(
+                root.collection("exams").document("exam_quran_general"),
+                mapOf(
+                    "userId" to uid,
+                    "title" to "اختبار معلومات عامة في القرآن الكريم",
+                    "subject" to "علوم القرآن",
+                    "durationMinutes" to 10L,
+                    "passingScore" to 60L,
+                    "questions" to listOf(
+                        mapOf(
+                            "prompt" to "ما هي أطول سورة في القرآن الكريم؟",
+                            "options" to listOf("آل عمران", "النساء", "البقرة", "الأعراف"),
+                            "correctIndex" to 2L,
+                            "explanation" to "سورة البقرة هي أطول سورة في القرآن الكريم وعدد آياتها 286 آية."
+                        ),
+                        mapOf(
+                            "prompt" to "أي سورة في القرآن الكريم لا تبدأ بالبسملة؟",
+                            "options" to listOf("سورة الأنفال", "سورة التوبة", "سورة محمد", "سورة النمل"),
+                            "correctIndex" to 1L,
+                            "explanation" to "سورة التوبة (براءة) هي السورة الوحيدة التي لا تبدأ بـ «بسم الله الرحمن الرحيم»."
+                        ),
+                        mapOf(
+                            "prompt" to "ما هي أعظم آية في القرآن الكريم؟",
+                            "options" to listOf("آية الدَّين", "آية الكرسي", "أول آية من الفاتحة", "آخر آية من البقرة"),
+                            "correctIndex" to 1L,
+                            "explanation" to "آية الكرسي (الآية 255 من سورة البقرة) هي أعظم آية في كتاب الله كما ورد في السنة الصحيحة."
                         )
                     ),
                     "createdAt" to ts,

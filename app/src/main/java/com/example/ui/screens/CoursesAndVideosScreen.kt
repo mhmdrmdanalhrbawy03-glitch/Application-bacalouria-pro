@@ -130,7 +130,7 @@ fun CoursesAndVideosScreen(
                     Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             ) {
-                Text("الكورسات (${courses.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("الدورات (${courses.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             SegmentedButton(
                 selected = selectedTab == 1,
@@ -140,7 +140,7 @@ fun CoursesAndVideosScreen(
                     Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             ) {
-                Text("الفيديو (${videos.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("التلاوات (${videos.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             SegmentedButton(
                 selected = selectedTab == 2,
@@ -150,7 +150,7 @@ fun CoursesAndVideosScreen(
                     Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             ) {
-                Text("الملفات (${materials.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("الكتب (${materials.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -177,11 +177,11 @@ fun CoursesAndVideosScreen(
 
             if (filteredCourses.isEmpty()) {
                 EmptyStateCard(
-                    title = "لا توجد كورسات مطابقة",
+                    title = "لا توجد دورات قرآنية مطابقة",
                     description = if (onAddFromDashboard != null) {
-                        "أضف كورسات مجانية أو مدفوعة بنظام الأكواد من لوحة التحكم لتظهر للطلاب هنا."
+                        "أضف دورات تجويد وتحفيظ وتفسير (مجانية أو بكود تفعيل) من لوحة التحكم."
                     } else {
-                        "سيتم إضافة الكورسات قريبًا من قِبل إدارة الأكاديمية."
+                        "سيتم إضافة الدورات وحلقات القرآن قريبًا من قِبل الإدارة."
                     },
                     icon = Icons.Rounded.AutoStories,
                     actionLabel = if (onAddFromDashboard != null) "الانتقال للوحة التحكم" else null,
@@ -303,7 +303,7 @@ fun CoursesAndVideosScreen(
                                             Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = course.teacherName.ifBlank { "مدرس الأكاديمية" },
+                                                text = course.teacherName.ifBlank { "نور القرآن" },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -347,11 +347,11 @@ fun CoursesAndVideosScreen(
         } else if (selectedTab == 1) {
             if (videos.isEmpty()) {
                 EmptyStateCard(
-                    title = "مكتبة الفيديو فارغة",
+                    title = "مكتبة التلاوات والفيديو فارغة",
                     description = if (onAddFromDashboard != null) {
-                        "أضف روابط فيديوهات الشرح والمراجعات (YouTube أو Vimeo أو MP4) من لوحة التحكم."
+                        "أضف روابط التلاوات الصوتية (MP3) أو دروس الفيديو (YouTube أو MP4) من لوحة التحكم."
                     } else {
-                        "سيتم نشر فيديوهات الشرح والمراجعات هنا قريبًا."
+                        "ستُعرض التلاوات والدروس المرئية هنا قريبًا."
                     },
                     icon = Icons.Rounded.PlayCircle,
                     actionLabel = if (onAddFromDashboard != null) "إضافة فيديو من لوحة التحكم" else null,
@@ -469,11 +469,11 @@ fun CoursesAndVideosScreen(
         } else {
             if (materials.isEmpty()) {
                 EmptyStateCard(
-                    title = "مكتبة الملفات والملازم فارغة",
+                    title = "مكتبة الكتب والملخصات فارغة",
                     description = if (onAddFromDashboard != null) {
-                        "أضف مذكرات PDF، عروض PPT، ملخصات أو خرائط ذهنية من لوحة الإدارة ليتمكن الطلاب من تصفحها وتنزيلها داخل التطبيق."
+                        "أضف كتب التجويد، ملخصات التفسير، وجداول الحفظ بصيغة PDF من لوحة الإدارة."
                     } else {
-                        "ستتوفر المذكرات والملخصات هنا فور رفعها من إدارة الأكاديمية."
+                        "ستتوفر الكتب والملخصات القرآنية هنا فور إضافتها من الإدارة."
                     },
                     icon = Icons.Rounded.Description,
                     actionLabel = if (onAddFromDashboard != null) "إضافة ملف من لوحة التحكم" else null,

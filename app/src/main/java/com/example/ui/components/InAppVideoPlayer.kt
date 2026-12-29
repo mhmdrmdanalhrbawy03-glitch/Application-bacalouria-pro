@@ -142,7 +142,7 @@ fun InAppVideoPlayerDialog(
                         )
                         Text(
                             text = listOf(
-                                video.teacherName.ifBlank { "مدرس الأكاديمية" },
+                                video.teacherName.ifBlank { "نور القرآن" },
                                 video.courseTitle
                             ).filter { it.isNotBlank() }.joinToString(" • "),
                             style = MaterialTheme.typography.labelSmall,

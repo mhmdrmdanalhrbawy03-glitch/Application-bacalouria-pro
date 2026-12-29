@@ -249,6 +249,8 @@ test("RBAC on shared academy content: owner & active admin write, student & disa
       latestVersionCode: 2,
       minRequiredVersionCode: 2,
       latestVersionName: "2.0",
+      githubRepo: "manar/academy",
+      autoCheckGitHub: true,
       mandatory: true,
       createdAt: ts,
       updatedAt: ts,

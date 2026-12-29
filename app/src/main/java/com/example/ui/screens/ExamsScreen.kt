@@ -121,7 +121,7 @@ fun ExamsScreen(
                     )
                 }
             ) {
-                Text("الامتحانات (${exams.size})")
+                Text("الاختبارات (${exams.size})")
             }
             SegmentedButton(
                 selected = selectedTab == 1,
@@ -144,14 +144,14 @@ fun ExamsScreen(
         if (selectedTab == 0) {
             if (exams.isEmpty()) {
                 EmptyStateCard(
-                    title = "لا توجد امتحانات تفاعلية بعد",
+                    title = "لا توجد اختبارات قرآنية بعد",
                     description = if (onAddFromDashboard != null) {
-                        "أنشئ امتحانات اختيار من متعدد بمؤقت وتصحيح فوري وشرح للإجابات من لوحة التحكم."
+                        "أنشئ اختبارات تجويد وتفسير وعلوم قرآن بمؤقت وتصحيح فوري من لوحة التحكم."
                     } else {
-                        "ستظهر الامتحانات التفاعلية هنا فور إتاحتها من إدارة الأكاديمية."
+                        "ستظهر الاختبارات التفاعلية هنا فور إتاحتها من الإدارة."
                     },
                     icon = Icons.Rounded.Quiz,
-                    actionLabel = if (onAddFromDashboard != null) "إنشاء امتحان من لوحة التحكم" else null,
+                    actionLabel = if (onAddFromDashboard != null) "إنشاء اختبار من لوحة التحكم" else null,
                     onAction = onAddFromDashboard,
                     modifier = Modifier
                         .widthIn(max = 600.dp)
@@ -253,7 +253,7 @@ fun ExamsScreen(
             if (results.isEmpty()) {
                 EmptyStateCard(
                     title = "لا توجد نتائج مسجلة بعد",
-                    description = "عند إكمال أي امتحان تفاعلي سيتم حفظ الدرجة واسم الطالب وحالة النجاح هنا تلقائياً.",
+                    description = "عند إكمال أي اختبار تفاعلي سيتم حفظ الدرجة والاسم وحالة الإجادة هنا تلقائياً.",
                     icon = Icons.Rounded.EmojiEvents,
                     modifier = Modifier
                         .widthIn(max = 600.dp)
@@ -304,7 +304,7 @@ fun ExamsScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "الطالب: ${res.studentName}",
+                                        text = "المشارك: ${res.studentName}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -491,7 +491,7 @@ private fun InteractiveExamRunner(
                         OutlinedTextField(
                             value = studentName,
                             onValueChange = { studentName = it },
-                            label = { Text("اسم الطالب (لحفظ النتيجة في السجل)") },
+                            label = { Text("الاسم (لحفظ النتيجة في السجل)") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier

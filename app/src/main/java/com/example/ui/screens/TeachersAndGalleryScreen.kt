@@ -105,7 +105,7 @@ fun TeachersAndGalleryScreen(
                     )
                 }
             ) {
-                Text("المدرسون (${teachers.size})")
+                Text("القرّاء والمعلمون (${teachers.size})")
             }
             SegmentedButton(
                 selected = selectedTab == 1,
@@ -128,14 +128,14 @@ fun TeachersAndGalleryScreen(
         if (selectedTab == 0) {
             if (teachers.isEmpty()) {
                 EmptyStateCard(
-                    title = "لا يوجد مدرسون مسجلون بعد",
+                    title = "لا يوجد قرّاء أو معلمون مسجلون بعد",
                     description = if (onAddFromDashboard != null) {
-                        "أضف أسماء وتخصصات وخبرات وصور المدرسين من لوحة التحكم ليظهروا في واجهة الأكاديمية."
+                        "أضف القرّاء ومعلمي التجويد والتحفيظ من لوحة التحكم ليظهروا في واجهة نور القرآن."
                     } else {
-                        "سيتم إضافة بيانات المدرسين قريبًا من قِبل إدارة الأكاديمية."
+                        "سيتم إضافة بيانات القرّاء والمعلمين قريبًا من قِبل الإدارة."
                     },
                     icon = Icons.Rounded.Groups,
-                    actionLabel = if (onAddFromDashboard != null) "إضافة مدرس من لوحة التحكم" else null,
+                    actionLabel = if (onAddFromDashboard != null) "إضافة قارئ أو معلم" else null,
                     onAction = onAddFromDashboard,
                     modifier = Modifier
                         .widthIn(max = 600.dp)
@@ -283,7 +283,7 @@ fun TeachersAndGalleryScreen(
                     description = if (onAddFromDashboard != null) {
                         "أضف صور القاعات والمعامل والفعاليات والتكريمات من جهازك أو عبر روابط من لوحة التحكم."
                     } else {
-                        "ستُعرض صور الأكاديمية والفعاليات هنا فور نشرها."
+                        "ستُعرض صور المصحف الشريف والمساجد وحلقات القرآن هنا فور نشرها."
                     },
                     icon = Icons.Rounded.PhotoLibrary,
                     actionLabel = if (onAddFromDashboard != null) "إضافة صور من لوحة التحكم" else null,

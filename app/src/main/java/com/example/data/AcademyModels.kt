@@ -18,7 +18,7 @@ object AppRoles {
     fun roleLabelAr(role: String): String = when (role) {
         ROLE_OWNER -> "مالك المنصة"
         ROLE_ADMIN -> "مشرف"
-        else -> "طالب"
+        else -> "دارس"
     }
 }
 
@@ -48,8 +48,8 @@ data class AppUser(
 data class AcademyProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
-    val name: String = "منار أكاديمي",
-    val tagline: String = "نصنع التميز التعليمي بأحدث الأساليب التفاعلية",
+    val name: String = "نور القرآن",
+    val tagline: String = "المصحف الشريف، التلاوات الخاشعة، دروس التجويد، والأذكار",
     val about: String = "",
     val phone: String = "",
     val address: String = "",
@@ -129,7 +129,7 @@ data class GalleryPhoto(
     @DocumentId val id: String = "",
     val userId: String = "",
     val title: String = "",
-    val category: String = "قاعات",
+    val category: String = "مساجد",
     val caption: String = "",
     val imageKey: String = "hall",
     val imageUrl: String = "",
@@ -237,6 +237,8 @@ data class AppUpdateConfig(
     val releaseNotes: String = "",
     val apkUrl: String = "",
     val fileSizeLabel: String = "",
+    val githubRepo: String = "",
+    val autoCheckGitHub: Boolean = true,
     val mandatory: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -249,21 +251,21 @@ data class ImagePreset(
 
 object AcademyPresets {
     val imagePresets = listOf(
-        ImagePreset("hero", "المكتبة الرئيسية"),
-        ImagePreset("hall", "القاعة الذكية"),
-        ImagePreset("science", "معمل العلوم"),
-        ImagePreset("math", "الرياضيات والهندسة"),
-        ImagePreset("tech", "الحاسب والتقنية")
+        ImagePreset("hero", "المصحف الشريف"),
+        ImagePreset("hall", "رحاب المسجد"),
+        ImagePreset("science", "التجويد والتلاوة"),
+        ImagePreset("math", "التحفيظ والتفسير"),
+        ImagePreset("tech", "مكتبة الاستماع")
     )
 
-    val galleryCategories = listOf("قاعات", "معامل", "فعاليات", "تكريم")
-    val teacherColors = listOf("#0B192C", "#0F9D8A", "#D99B26", "#1D4E89", "#0F766E", "#B45309")
-    val defaultSubjects = listOf("الرياضيات", "الفيزياء", "الكيمياء", "البرمجة", "اللغة الإنجليزية", "اللغة العربية")
+    val galleryCategories = listOf("مصحف", "مساجد", "حلقات", "مخطوطات")
+    val teacherColors = listOf("#063B2E", "#128061", "#C89B3C", "#0D5B46", "#8B6914", "#1A6B52")
+    val defaultSubjects = listOf("تجويد", "تحفيظ", "تفسير", "قراءات", "علوم القرآن", "أذكار")
     val fileTypes = listOf("PDF", "DOCX", "PPT", "IMAGE", "ZIP", "OTHER")
 
-    fun generateVoucherCode(prefix: String = "MNR"): String {
+    fun generateVoucherCode(prefix: String = "NOR"): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-        val cleanPrefix = prefix.uppercase().filter { it.isLetterOrDigit() }.take(4).ifBlank { "MNR" }
+        val cleanPrefix = prefix.uppercase().filter { it.isLetterOrDigit() }.take(4).ifBlank { "NOR" }
         val p1 = (1..4).map { alphabet.random() }.joinToString("")
         val p2 = (1..4).map { alphabet.random() }.joinToString("")
         return "$cleanPrefix-$p1-$p2"

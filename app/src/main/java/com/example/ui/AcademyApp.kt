@@ -16,18 +16,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -100,6 +108,19 @@ import com.example.ui.screens.TeacherEditorSheet
 import com.example.ui.screens.TeachersAndGalleryScreen
 import com.example.ui.screens.UserAccountSheet
 import com.example.ui.screens.VideoEditorSheet
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
+import com.example.ai.AcademyAiContext
+import com.example.ai.AiAssistantViewModel
+import com.example.data.GitHubAutoUpdateChecker
+import com.example.data.GitHubUpdateCheckResult
+import com.example.ui.screens.AdhkarAndTasbihScreen
+import com.example.ui.screens.AiAssistantScreen
+import com.example.ui.screens.QuranMushafScreen
+import com.example.ui.theme.Amber500
+import com.example.ui.theme.Sapphire900
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
@@ -114,12 +135,17 @@ private data class NavDestination(
 
 private val studentDestinations = listOf(
     NavDestination(0, "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home),
-    NavDestination(1, "الكورسات", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories),
-    NavDestination(2, "المدرسون", Icons.Rounded.Groups, Icons.Outlined.Groups),
-    NavDestination(3, "الامتحانات", Icons.Rounded.Quiz, Icons.Outlined.Quiz)
+    NavDestination(6, "المصحف", Icons.Rounded.MenuBook, Icons.Outlined.MenuBook),
+    NavDestination(1, "الدروس", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories),
+    NavDestination(7, "الأذكار", Icons.Rounded.Spa, Icons.Outlined.Spa),
+    NavDestination(5, "المساعد", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome)
 )
 
-private val staffDestinations = studentDestinations + listOf(
+private val staffDestinations = listOf(
+    NavDestination(0, "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home),
+    NavDestination(6, "المصحف", Icons.Rounded.MenuBook, Icons.Outlined.MenuBook),
+    NavDestination(1, "الدروس", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories),
+    NavDestination(7, "الأذكار", Icons.Rounded.Spa, Icons.Outlined.Spa),
     NavDestination(4, "الإدارة", Icons.Rounded.DashboardCustomize, Icons.Outlined.DashboardCustomize)
 )
 
@@ -261,14 +287,82 @@ private fun AcademyMainContent(
     val users: List<AppUser> = (allUsersState as? UiState.Success)?.data ?: emptyList()
     val appUpdateConfig: AppUpdateConfig? = (appUpdateState as? UiState.Success)?.data
 
-    // Hard mandatory update gate (Owner bypasses only via preview; real lock hits older builds)
-    val mandatoryUpdate = appUpdateConfig?.takeIf {
+    // Automatic GitHub Releases check (zero admin intervention required!)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var gitHubCheckState by remember { mutableStateOf<GitHubUpdateCheckResult>(GitHubUpdateCheckResult.Idle) }
+    var recheckTrigger by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(appUpdateConfig?.githubRepo, appUpdateConfig?.apkUrl, appUpdateConfig?.autoCheckGitHub, recheckTrigger) {
+        if (appUpdateConfig?.autoCheckGitHub == false) {
+            gitHubCheckState = GitHubUpdateCheckResult.Idle
+            return@LaunchedEffect
+        }
+        val hasRepo = GitHubAutoUpdateChecker.resolveRepository(appUpdateConfig) != null
+        if (!hasRepo) {
+            gitHubCheckState = GitHubUpdateCheckResult.NotConfigured
+            return@LaunchedEffect
+        }
+        gitHubCheckState = GitHubUpdateCheckResult.Checking
+        gitHubCheckState = GitHubAutoUpdateChecker.checkLatestRelease(appUpdateConfig)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                recheckTrigger++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val gitHubMandatoryUpdate = (gitHubCheckState as? GitHubUpdateCheckResult.UpdateAvailable)?.config
+    val firestoreMandatoryUpdate = appUpdateConfig?.takeIf {
         !isOwner && it.mandatory && BuildConfig.VERSION_CODE.toLong() < it.minRequiredVersionCode
     }
+    // Prefer automatic GitHub Release update (applies to everyone immediately on successful push!)
+    val mandatoryUpdate = gitHubMandatoryUpdate ?: firestoreMandatoryUpdate
+    val isGitHubUpdate = gitHubMandatoryUpdate != null
+
+    val gitHubStatusLabel = when (val gh = gitHubCheckState) {
+        GitHubUpdateCheckResult.Idle -> ""
+        GitHubUpdateCheckResult.Checking -> "جاري التحقق تلقائياً من آخر إصدار على GitHub..."
+        GitHubUpdateCheckResult.NotConfigured ->
+            "اربط مستودع GitHub مرة واحدة (username/repo) أو ابنِ التطبيق عبر GitHub Actions ليتم الفحص التلقائي."
+        is GitHubUpdateCheckResult.UpToDate ->
+            "التطبيق محدّث على آخر إصدار من GitHub (${gh.latestTag.ifBlank { gh.repo }})"
+        is GitHubUpdateCheckResult.UpdateAvailable ->
+            "تم رصد إصدار أحدث على GitHub: ${gh.tagName}"
+        is GitHubUpdateCheckResult.Error -> gh.message
+    }
+
+    // AI Assistant ViewModel kept alive across tab switches
+    val aiViewModel: AiAssistantViewModel = viewModel(key = "ai_$currentUserId")
+    val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
+    val aiSelectedMode by aiViewModel.selectedMode.collectAsStateWithLifecycle()
+    val aiIsGenerating by aiViewModel.isGenerating.collectAsStateWithLifecycle()
+    val aiStatusMessage by aiViewModel.statusMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(profile, courses, teachers, videos, materials, exams, userRole, displayName) {
+        aiViewModel.updateAcademyContext(
+            AcademyAiContext(
+                academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن",
+                userRole = userRole,
+                userName = displayName,
+                courses = courses,
+                teachers = teachers,
+                videos = videos,
+                materials = materials,
+                exams = exams
+            )
+        )
+    }
+
     var previewMandatoryUpdate by remember { mutableStateOf(false) }
 
     val destinations = if (isStaff) staffDestinations else studentDestinations
     var currentTab by remember { mutableIntStateOf(0) }
+    var previousTabBeforeAi by remember { mutableIntStateOf(0) }
 
     // If a user is demoted from Admin to Student live, immediately exit the Control Panel
     LaunchedEffect(isStaff) {
@@ -278,7 +372,12 @@ private fun AcademyMainContent(
     }
 
     if (mandatoryUpdate != null) {
-        MandatoryUpdateScreen(config = mandatoryUpdate, isPreview = false)
+        MandatoryUpdateScreen(
+            config = mandatoryUpdate,
+            isPreview = false,
+            isGitHubAutoUpdate = isGitHubUpdate,
+            onRecheck = { recheckTrigger++ }
+        )
     } else if (previewMandatoryUpdate) {
         MandatoryUpdateScreen(
             config = appUpdateConfig?.copy(
@@ -291,7 +390,7 @@ private fun AcademyMainContent(
                 minRequiredVersionCode = BuildConfig.VERSION_CODE.toLong() + 1L,
                 latestVersionName = "2.0.0",
                 title = "تحديث إجباري جديد",
-                releaseNotes = "مشغل فيديو مدمج داخل التطبيق + مكتبة ملفات وملازم PDF + نظام صلاحيات المالك والمشرفين.",
+                releaseNotes = "تحديث تلقائي من GitHub Actions + مساعد ذكاء اصطناعي متكامل داخل التطبيق.",
                 mandatory = true
             ),
             isPreview = true,
@@ -330,6 +429,25 @@ private fun AcademyMainContent(
             Scaffold(
                 contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
+                floatingActionButton = {
+                    if (isStaff && currentTab != 5) {
+                        FloatingActionButton(
+                            onClick = {
+                                previousTabBeforeAi = currentTab
+                                currentTab = 5
+                            },
+                            containerColor = Sapphire900,
+                            contentColor = Amber500,
+                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+                            modifier = Modifier.testTag("staff_ai_fab")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = "فتح مساعد الذكاء الاصطناعي"
+                            )
+                        }
+                    }
+                },
                 bottomBar = {
                     if (!useRail) {
                         NavigationBar(
@@ -418,7 +536,13 @@ private fun AcademyMainContent(
                                         activeExam = exam
                                         currentTab = 3
                                     },
-                                    onRedeemCourse = { redeemingCourse = it }
+                                    onRedeemCourse = { redeemingCourse = it },
+                                    onOpenAiAssistant = {
+                                        if (currentTab != 5) previousTabBeforeAi = currentTab
+                                        currentTab = 5
+                                    },
+                                    onOpenQuran = { currentTab = 6 },
+                                    onOpenAdhkar = { currentTab = 7 }
                                 )
 
                                 1 -> CoursesAndVideosScreen(
@@ -518,11 +642,44 @@ private fun AcademyMainContent(
                                         onDeleteAccessCode = { viewModel.deleteAccessCode(it) },
                                         onEditAppUpdate = { if (isOwner) showAppUpdateSheet = true },
                                         onPreviewMandatoryUpdate = { if (isOwner) previewMandatoryUpdate = true },
+                                        gitHubStatusLabel = gitHubStatusLabel,
+                                        onCheckGitHubNow = {
+                                            recheckTrigger++
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("جاري التحقق من GitHub Releases...")
+                                            }
+                                        },
                                         onCopyMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                                         onSeedStarter = { viewModel.seedStarterAcademy() },
                                         onSignOut = { signOutUser(context, credentialManager, scope) }
                                     )
                                 }
+
+                                5 -> AiAssistantScreen(
+                                    messages = aiMessages,
+                                    selectedMode = aiSelectedMode,
+                                    isGenerating = aiIsGenerating,
+                                    statusMessage = aiStatusMessage,
+                                    isStaff = isStaff,
+                                    academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن",
+                                    showBackButton = isStaff,
+                                    onBack = { currentTab = previousTabBeforeAi.takeIf { it != 5 } ?: 0 },
+                                    onSelectMode = { aiViewModel.selectMode(it) },
+                                    onSendMessage = { prompt, bmp -> aiViewModel.sendMessage(prompt, bmp) },
+                                    onStopGeneration = { aiViewModel.stopGeneration() },
+                                    onClearConversation = { aiViewModel.clearConversation() },
+                                    onCopyFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
+                                )
+
+                                6 -> QuranMushafScreen(
+                                    onFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
+                                )
+
+                                7 -> AdhkarAndTasbihScreen()
                             }
                         }
                     }
@@ -590,8 +747,8 @@ private fun AcademyMainContent(
         }
         if (isStaff && showQuickRenameDialog) {
             QuickRenameAcademyDialog(
-                currentName = profile?.name ?: "منار أكاديمي",
-                currentTagline = profile?.tagline ?: "نصنع التميز التعليمي بأحدث الأساليب",
+                currentName = profile?.name ?: "نور القرآن",
+                currentTagline = profile?.tagline ?: "المصحف الشريف، التلاوات الخاشعة، دروس التجويد، والأذكار",
                 currentAnnouncement = profile?.announcementText.orEmpty(),
                 onSave = { newName, newTagline, newAnnouncement ->
                     viewModel.quickRenameAcademy(newName, newTagline, newAnnouncement, profile != null)

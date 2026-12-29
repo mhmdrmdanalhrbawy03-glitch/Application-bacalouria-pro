@@ -79,6 +79,8 @@ import java.io.File
 fun MandatoryUpdateScreen(
     config: AppUpdateConfig,
     isPreview: Boolean = false,
+    isGitHubAutoUpdate: Boolean = false,
+    onRecheck: (() -> Unit)? = null,
     onExitPreview: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -176,7 +178,11 @@ fun MandatoryUpdateScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isPreview) "معاينة شاشة التحديث الإجباري" else "تحديث إجباري • لا يمكن المتابعة بدونه",
+                        text = when {
+                            isPreview -> "معاينة شاشة التحديث الإجباري"
+                            isGitHubAutoUpdate -> "تحديث جديد من GitHub • إجباري"
+                            else -> "تحديث إجباري • لا يمكن المتابعة بدونه"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFFFECACA),
                         fontWeight = FontWeight.Bold
@@ -221,7 +227,7 @@ fun MandatoryUpdateScreen(
             )
 
             Text(
-                text = "لضمان أمان بياناتك وتشغيل أحدث مميزات الأكاديمية، تم إيقاف هذا الإصدار. قم بالتحديث والتثبيت مباشرة من داخل التطبيق للمتابعة.",
+                text = "لضمان أمان بياناتك وتشغيل أحدث مميزات نور القرآن، تم إيقاف هذا الإصدار. قم بالتحديث والتثبيت مباشرة من داخل التطبيق للمتابعة.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.8f),
                 textAlign = TextAlign.Center
@@ -459,6 +465,15 @@ fun MandatoryUpdateScreen(
                     Text("إنهاء المعاينة والعودة للوحة الإدارة")
                 }
             } else {
+                if (onRecheck != null) {
+                    TextButton(onClick = onRecheck) {
+                        Text(
+                            text = "إعادة التحقق من GitHub",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Teal500
+                        )
+                    }
+                }
                 TextButton(enabled = false, onClick = {}) {
                     Text(
                         text = "تم تأمين التطبيق حتى إتمام التحديث",

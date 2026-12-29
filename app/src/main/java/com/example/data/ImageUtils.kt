@@ -17,12 +17,12 @@ object ImageUtils {
 
     @DrawableRes
     fun resolveDrawableRes(imageKey: String): Int = when (imageKey) {
-        "hero" -> R.drawable.img_academy_hero_1798479889426
-        "hall" -> R.drawable.img_gallery_hall_1798479890800
-        "science" -> R.drawable.img_course_science_1798479889773
-        "math" -> R.drawable.img_course_math_1798479890373
-        "tech" -> R.drawable.img_course_tech_1798479890935
-        else -> R.drawable.img_academy_hero_1798479889426
+        "hero" -> R.drawable.img_quran_hero_1798549449050
+        "hall" -> R.drawable.img_quran_mosque_hall_1798549448794
+        "science" -> R.drawable.img_quran_tajweed_1798549449173
+        "math" -> R.drawable.img_quran_recitation_1798549449104
+        "tech" -> R.drawable.img_quran_recitation_1798549449104
+        else -> R.drawable.img_quran_hero_1798549449050
     }
 
     fun decodeBase64Bytes(base64Data: String): ByteArray? {

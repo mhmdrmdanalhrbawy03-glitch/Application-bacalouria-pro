@@ -192,7 +192,7 @@ class AcademyViewModel(
     // --- Owner User Management ---
     fun setUserRole(user: AppUser, makeAdmin: Boolean) = launchMutation(
         if (makeAdmin) "تمت ترقية ${user.displayName.ifBlank { user.email }} إلى مشرف."
-        else "تم تحويل ${user.displayName.ifBlank { user.email }} إلى طالب."
+        else "تم تحويل ${user.displayName.ifBlank { user.email }} إلى دارس."
     ) {
         repository.setUserRole(user.uid.ifBlank { user.id }, user.email, makeAdmin)
     }
@@ -205,40 +205,40 @@ class AcademyViewModel(
     }
 
     // --- Academy Management ---
-    fun seedStarterAcademy() = launchMutation("تم تفعيل النموذج الاحترافي للأكاديمية!") {
+    fun seedStarterAcademy() = launchMutation("تم تفعيل مكتبة نور القرآن الجاهزة!") {
         repository.seedStarterAcademy()
     }
 
     fun saveAcademyProfile(profile: AcademyProfile, existsInCloud: Boolean) =
-        launchMutation("تم حفظ بيانات الأكاديمية بنجاح.") {
+        launchMutation("تم حفظ بيانات المنصة بنجاح.") {
             repository.saveAcademyProfile(profile, existsInCloud)
         }
 
     fun quickRenameAcademy(newName: String, newTagline: String, newAnnouncement: String, existsInCloud: Boolean) =
-        launchMutation("تم تحديث اسم الأكاديمية والشريط الإخباري!") {
+        launchMutation("تم تحديث اسم المنصة والشريط الإخباري!") {
             repository.quickRenameAcademy(newName, newTagline, newAnnouncement, existsInCloud)
         }
 
     fun saveTeacher(teacher: Teacher) =
-        launchMutation(if (teacher.id.isBlank()) "تمت إضافة المدرس." else "تم تحديث بيانات المدرس.") {
+        launchMutation(if (teacher.id.isBlank()) "تمت إضافة القارئ / المعلم." else "تم تحديث البيانات.") {
             repository.saveTeacher(teacher)
         }
 
     fun toggleTeacherAvailability(teacherId: String, availableNow: Boolean) =
-        launchMutation(if (availableNow) "المدرس ظاهر الآن في شريط المتاحين." else "تم إخفاء المدرس من المتاحين.") {
+        launchMutation(if (availableNow) "ظاهر الآن في شريط القرّاء والمعلمين." else "تم الإخفاء من شريط المتاحين.") {
             repository.toggleTeacherAvailability(teacherId, availableNow)
         }
 
-    fun deleteTeacher(id: String) = launchMutation("تم حذف المدرس.") {
+    fun deleteTeacher(id: String) = launchMutation("تم حذف القارئ / المعلم.") {
         repository.deleteTeacher(id)
     }
 
     fun saveCourse(course: Course) =
-        launchMutation(if (course.id.isBlank()) "تمت إضافة الكورس." else "تم تحديث الكورس.") {
+        launchMutation(if (course.id.isBlank()) "تمت إضافة الدورة القرآنية." else "تم تحديث الدورة.") {
             repository.saveCourse(course)
         }
 
-    fun deleteCourse(id: String) = launchMutation("تم حذف الكورس.") {
+    fun deleteCourse(id: String) = launchMutation("تم حذف الدورة.") {
         repository.deleteCourse(id)
     }
 
@@ -261,16 +261,16 @@ class AcademyViewModel(
     }
 
     fun saveExam(exam: InteractiveExam) =
-        launchMutation(if (exam.id.isBlank()) "تم إنشاء الامتحان التفاعلي." else "تم تحديث الامتحان.") {
+        launchMutation(if (exam.id.isBlank()) "تم إنشاء الاختبار التفاعلي." else "تم تحديث الاختبار.") {
             repository.saveExam(exam)
         }
 
-    fun deleteExam(id: String) = launchMutation("تم حذف الامتحان.") {
+    fun deleteExam(id: String) = launchMutation("تم حذف الاختبار.") {
         repository.deleteExam(id)
     }
 
     fun recordExamResult(result: ExamResult) =
-        launchMutation("تم حفظ نتيجتك في سجل الامتحانات.") {
+        launchMutation("تم حفظ نتيجتك في سجل الاختبارات.") {
             repository.recordExamResult(result)
         }
 

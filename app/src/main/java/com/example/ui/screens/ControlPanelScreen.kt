@@ -144,6 +144,8 @@ fun ControlPanelScreen(
     onDeleteAccessCode: (String) -> Unit,
     onEditAppUpdate: () -> Unit,
     onPreviewMandatoryUpdate: () -> Unit,
+    gitHubStatusLabel: String = "",
+    onCheckGitHubNow: () -> Unit = {},
     onCopyMessage: (String) -> Unit,
     onSeedStarter: () -> Unit,
     onSignOut: () -> Unit
@@ -228,7 +230,7 @@ fun ControlPanelScreen(
                                     imageKey = profile?.heroImageKey ?: "hero",
                                     imageUrl = profile?.heroImageUrl.orEmpty(),
                                     imageData = profile?.heroImageData.orEmpty(),
-                                    contentDescription = profile?.name ?: "الأكاديمية",
+                                    contentDescription = profile?.name ?: "نور القرآن",
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -259,7 +261,7 @@ fun ControlPanelScreen(
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = profile?.name?.takeIf { it.isNotBlank() } ?: "منار أكاديمي",
+                                    text = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
@@ -280,10 +282,10 @@ fun ControlPanelScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            HeaderMiniStat(if (isOwner) "${users.size}" else "${teachers.size}", if (isOwner) "مستخدم" else "مدرس", Modifier.weight(1f))
-                            HeaderMiniStat(if (isOwner) "$adminsCount" else "${courses.size}", if (isOwner) "مشرف" else "كورس", Modifier.weight(1f))
+                            HeaderMiniStat(if (isOwner) "${users.size}" else "${teachers.size}", if (isOwner) "مستخدم" else "قارئ", Modifier.weight(1f))
+                            HeaderMiniStat(if (isOwner) "$adminsCount" else "${courses.size}", if (isOwner) "مشرف" else "دورة", Modifier.weight(1f))
                             HeaderMiniStat("${accessCodes.size}", "كود", Modifier.weight(1f))
-                            HeaderMiniStat("${exams.size}", "امتحان", Modifier.weight(1f))
+                            HeaderMiniStat("${exams.size}", "اختبار", Modifier.weight(1f))
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
@@ -332,7 +334,7 @@ fun ControlPanelScreen(
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("تعبئة الأكاديمية بنموذج جاهز + أكواد تفعيل")
+                    Text("تعبئة المنصة بالمحتوى القرآني الجاهز + أكواد تفعيل")
                 }
             }
         }
@@ -342,12 +344,12 @@ fun ControlPanelScreen(
             val sections = buildList {
                 if (isOwner) add(Triple(8, "المستخدمون (${users.size})", Icons.Rounded.ManageAccounts))
                 add(Triple(0, "الأكواد (${accessCodes.size})", Icons.Rounded.Key))
-                add(Triple(1, "الكورسات (${courses.size})", Icons.Rounded.AutoStories))
-                add(Triple(2, "المدرسون (${teachers.size})", Icons.Rounded.Groups))
-                add(Triple(3, "الفيديو (${videos.size})", Icons.Rounded.VideoLibrary))
-                add(Triple(4, "الملفات (${materials.size})", Icons.Rounded.Description))
+                add(Triple(1, "الدورات (${courses.size})", Icons.Rounded.AutoStories))
+                add(Triple(2, "القرّاء (${teachers.size})", Icons.Rounded.Groups))
+                add(Triple(3, "التلاوات (${videos.size})", Icons.Rounded.VideoLibrary))
+                add(Triple(4, "الكتب (${materials.size})", Icons.Rounded.Description))
                 add(Triple(5, "الصور (${gallery.size})", Icons.Rounded.PhotoLibrary))
-                add(Triple(6, "الامتحانات (${exams.size})", Icons.Rounded.Quiz))
+                add(Triple(6, "الاختبارات (${exams.size})", Icons.Rounded.Quiz))
                 if (isOwner) add(Triple(7, "التحديثات", Icons.Rounded.SystemUpdate))
             }
             LazyRow(
@@ -445,12 +447,12 @@ fun ControlPanelScreen(
 
                     else -> {
                         val (btnText, onAdd) = when (section) {
-                            1 -> "إضافة كورس (مجاني أو مدفوع)" to { onAddOrEditCourse(null) }
-                            2 -> "إضافة مدرس جديد" to { onAddOrEditTeacher(null) }
-                            3 -> "إضافة فيديو تعليمي" to { onAddOrEditVideo(null) }
-                            4 -> "إضافة ملف / ملزمة PDF" to { onAddOrEditMaterial(null) }
+                            1 -> "إضافة دورة قرآنية" to { onAddOrEditCourse(null) }
+                            2 -> "إضافة قارئ أو معلم" to { onAddOrEditTeacher(null) }
+                            3 -> "إضافة تلاوة أو فيديو" to { onAddOrEditVideo(null) }
+                            4 -> "إضافة كتاب أو ملف PDF" to { onAddOrEditMaterial(null) }
                             5 -> "إضافة صورة للمعرض" to { onAddOrEditPhoto(null) }
-                            else -> "إنشاء امتحان تفاعلي" to { onAddOrEditExam(null) }
+                            else -> "إنشاء اختبار قرآني تفاعلي" to { onAddOrEditExam(null) }
                         }
                         Button(
                             onClick = onAdd,
@@ -546,7 +548,7 @@ fun ControlPanelScreen(
                                             text = when {
                                                 isOwnerRow -> "مالك"
                                                 isAdminRow -> "مشرف"
-                                                else -> "طالب"
+                                                else -> "دارس"
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = accent,
@@ -782,7 +784,29 @@ fun ControlPanelScreen(
                                 )
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        if (gitHubStatusLabel.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Teal600.copy(alpha = 0.09f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = gitHubStatusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Teal600,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = onCheckGitHubNow,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).testTag("check_github_updates_button")
+                            ) {
+                                Text("فحص GitHub")
+                            }
                             OutlinedButton(
                                 onClick = onPreviewMandatoryUpdate,
                                 shape = RoundedCornerShape(12.dp),
@@ -790,14 +814,14 @@ fun ControlPanelScreen(
                             ) {
                                 Text("معاينة القفل")
                             }
-                            Button(
-                                onClick = onEditAppUpdate,
-                                colors = ButtonDefaults.buttonColors(containerColor = Teal600),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("تعديل الإعدادات")
-                            }
+                        }
+                        Button(
+                            onClick = onEditAppUpdate,
+                            colors = ButtonDefaults.buttonColors(containerColor = Teal600),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("تعديل الإعدادات ومستودع GitHub")
                         }
                     }
                 }

@@ -127,8 +127,8 @@ fun AcademyProfileSheet(
     onSave: (AcademyProfile, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var name by remember { mutableStateOf(existing?.name ?: "منار أكاديمي") }
-    var tagline by remember { mutableStateOf(existing?.tagline ?: "نصنع التميز التعليمي بأحدث الأساليب") }
+    var name by remember { mutableStateOf(existing?.name ?: "نور القرآن") }
+    var tagline by remember { mutableStateOf(existing?.tagline ?: "المصحف الشريف، التلاوات الخاشعة، دروس التجويد، والأذكار") }
     var about by remember { mutableStateOf(existing?.about.orEmpty()) }
     var phone by remember { mutableStateOf(existing?.phone.orEmpty()) }
     var address by remember { mutableStateOf(existing?.address.orEmpty()) }
@@ -139,7 +139,7 @@ fun AcademyProfileSheet(
     var announcementText by remember { mutableStateOf(existing?.announcementText.orEmpty()) }
 
     EditorSheetScaffold(
-        title = "هوية الأكاديمية والسنتر",
+        title = "هوية منصة نور القرآن",
         saveEnabled = name.trim().isNotEmpty(),
         onSave = {
             onSave(
@@ -165,7 +165,7 @@ fun AcademyProfileSheet(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("اسم الأكاديمية أو السنتر *") },
+            label = { Text("اسم المنصة *") },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
@@ -189,7 +189,7 @@ fun AcademyProfileSheet(
         OutlinedTextField(
             value = about,
             onValueChange = { about = it },
-            label = { Text("نبذة عن الأكاديمية") },
+            label = { Text("نبذة عن المنصة") },
             minLines = 2,
             maxLines = 4,
             shape = RoundedCornerShape(12.dp),
@@ -252,7 +252,7 @@ fun TeacherEditorSheet(
     var availableNow by remember { mutableStateOf(existing?.availableNow ?: true) }
 
     EditorSheetScaffold(
-        title = if (existing == null) "إضافة مدرس جديد" else "تعديل بيانات المدرس",
+        title = if (existing == null) "إضافة قارئ أو معلم" else "تعديل بيانات القارئ / المعلم",
         saveEnabled = name.trim().isNotEmpty() && specialty.trim().isNotEmpty(),
         onSave = {
             onSave(
@@ -277,7 +277,7 @@ fun TeacherEditorSheet(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("اسم المدرس *") },
+            label = { Text("اسم القارئ أو المعلم *") },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
@@ -372,7 +372,7 @@ fun CourseEditorSheet(
     onDismiss: () -> Unit
 ) {
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
-    var subject by remember { mutableStateOf(existing?.subject ?: "الرياضيات") }
+    var subject by remember { mutableStateOf(existing?.subject ?: "تجويد") }
     var description by remember { mutableStateOf(existing?.description.orEmpty()) }
     var gradeLevel by remember { mutableStateOf(existing?.gradeLevel.orEmpty()) }
     var teacherId by remember { mutableStateOf(existing?.teacherId.orEmpty()) }
@@ -389,7 +389,7 @@ fun CourseEditorSheet(
     var imageData by remember { mutableStateOf(existing?.imageData.orEmpty()) }
 
     EditorSheetScaffold(
-        title = if (existing == null) "إضافة كورس جديد" else "تعديل الكورس",
+        title = if (existing == null) "إضافة دورة قرآنية جديدة" else "تعديل الدورة",
         saveEnabled = title.trim().isNotEmpty() && subject.trim().isNotEmpty(),
         onSave = {
             val numericPrice = if (paid) (priceAmount.toLongOrNull()?.coerceIn(0L, 1_000_000L) ?: 0L) else 0L
@@ -427,7 +427,7 @@ fun CourseEditorSheet(
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("اسم الكورس *") },
+            label = { Text("اسم الدورة *") },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
@@ -786,7 +786,7 @@ fun ExamEditorSheet(
     onDismiss: () -> Unit
 ) {
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
-    var subject by remember { mutableStateOf(existing?.subject ?: "الرياضيات") }
+    var subject by remember { mutableStateOf(existing?.subject ?: "تجويد") }
     var duration by remember { mutableStateOf((existing?.durationMinutes ?: 15L).toString()) }
     var passing by remember { mutableStateOf((existing?.passingScore ?: 60L).toString()) }
     val questions = remember {
@@ -805,7 +805,7 @@ fun ExamEditorSheet(
     var qExplanation by remember { mutableStateOf("") }
 
     EditorSheetScaffold(
-        title = if (existing == null) "إنشاء امتحان تفاعلي" else "تعديل الامتحان",
+        title = if (existing == null) "إنشاء اختبار قرآني تفاعلي" else "تعديل الاختبار",
         saveEnabled = title.trim().isNotEmpty() && subject.trim().isNotEmpty() && questions.isNotEmpty(),
         onSave = {
             onSave(
@@ -825,7 +825,7 @@ fun ExamEditorSheet(
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("عنوان الامتحان *") },
+            label = { Text("عنوان الاختبار *") },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
@@ -1081,7 +1081,7 @@ fun MaterialEditorSheet(
 ) {
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
     var description by remember { mutableStateOf(existing?.description.orEmpty()) }
-    var subject by remember { mutableStateOf(existing?.subject ?: "الرياضيات") }
+    var subject by remember { mutableStateOf(existing?.subject ?: "تجويد") }
     var courseId by remember { mutableStateOf(existing?.courseId.orEmpty()) }
     var courseTitle by remember { mutableStateOf(existing?.courseTitle.orEmpty()) }
     var teacherName by remember { mutableStateOf(existing?.teacherName.orEmpty()) }
@@ -1211,13 +1211,15 @@ fun AppUpdateEditorSheet(
     var releaseNotes by remember { mutableStateOf(existing?.releaseNotes.orEmpty()) }
     var apkUrl by remember { mutableStateOf(existing?.apkUrl.orEmpty()) }
     var fileSizeLabel by remember { mutableStateOf(existing?.fileSizeLabel.orEmpty()) }
+    var githubRepo by remember { mutableStateOf(existing?.githubRepo.orEmpty().ifBlank { BuildConfig.GITHUB_REPOSITORY }) }
+    var autoCheckGitHub by remember { mutableStateOf(existing?.autoCheckGitHub ?: true) }
     var mandatory by remember { mutableStateOf(existing?.mandatory ?: false) }
 
     val latestCode = latestCodeText.toLongOrNull()?.coerceAtLeast(1L) ?: 1L
     val minCode = minRequiredCodeText.toLongOrNull()?.coerceIn(1L, latestCode) ?: 1L
 
     EditorSheetScaffold(
-        title = "إدارة التحديث الإجباري داخل التطبيق",
+        title = "إدارة التحديث التلقائي والإجباري",
         saveEnabled = latestVersionName.trim().isNotEmpty(),
         onSave = {
             onSave(
@@ -1230,6 +1232,8 @@ fun AppUpdateEditorSheet(
                     releaseNotes = releaseNotes.trim(),
                     apkUrl = apkUrl.trim(),
                     fileSizeLabel = fileSizeLabel.trim(),
+                    githubRepo = githubRepo.trim(),
+                    autoCheckGitHub = autoCheckGitHub,
                     mandatory = mandatory
                 ),
                 existing != null
@@ -1308,13 +1312,36 @@ fun AppUpdateEditorSheet(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         )
+        OutlinedTextField(
+            value = githubRepo,
+            onValueChange = { githubRepo = it },
+            label = { Text("مستودع GitHub (مثال: username/repo) للتحديث التلقائي") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("تفعيل التحديث الإجباري الصارم", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text("فحص GitHub Releases تلقائياً", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "بمجرد نجاح بناء جديد على GitHub يظهر زر تنزيل التحديث الإجباري تلقائياً بدون تدخل",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = autoCheckGitHub, onCheckedChange = { autoCheckGitHub = it })
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("تفعيل التحديث الإجباري اليدوي", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 Text(
                     "يمنع أي مستخدم أقل من «الحد الأدنى» من دخول التطبيق قبل التحديث",
                     style = MaterialTheme.typography.labelSmall,

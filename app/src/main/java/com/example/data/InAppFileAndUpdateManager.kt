@@ -51,8 +51,8 @@ object VideoUrlHelper {
         }
         val lower = safeUrl.lowercase(Locale.US)
 
-        // Direct video streams played natively via Media3 ExoPlayer
-        val directExtensions = listOf(".mp4", ".m3u8", ".webm", ".mkv", ".mov", ".3gp", ".mpd")
+        // Direct video & audio streams played natively via Media3 ExoPlayer
+        val directExtensions = listOf(".mp4", ".m3u8", ".webm", ".mkv", ".mov", ".3gp", ".mpd", ".mp3", ".m4a", ".aac")
         val pathPart = lower.substringBefore('?').substringBefore('#')
         if (directExtensions.any { pathPart.endsWith(it) }) {
             return ResolvedVideoSource(VideoSourceType.DIRECT_STREAM, safeUrl)

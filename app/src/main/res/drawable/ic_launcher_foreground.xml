@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_manar_icon_raw_1798479889208"
+        android:drawable="@drawable/img_quran_icon_fg_1798549447768"
         android:gravity="center" />
 </layer-list>

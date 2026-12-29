@@ -31,10 +31,11 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Quiz
-import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -103,12 +104,15 @@ fun HomeScreen(
     onNavigateDashboard: () -> Unit,
     onOpenVideo: (VideoLesson) -> Unit,
     onStartExam: (InteractiveExam) -> Unit,
-    onRedeemCourse: (Course) -> Unit
+    onRedeemCourse: (Course) -> Unit,
+    onOpenAiAssistant: () -> Unit = {},
+    onOpenQuran: () -> Unit = {},
+    onOpenAdhkar: () -> Unit = {}
 ) {
     val isStaff = userRole == AppRoles.ROLE_OWNER || userRole == AppRoles.ROLE_ADMIN
-    val academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "منار أكاديمي"
+    val academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن"
     val academyTagline = profile?.tagline?.takeIf { it.isNotBlank() }
-        ?: "منصة تعليمية متكاملة تجمع الكورسات والمحاضرات والامتحانات التفاعلية"
+        ?: "المصحف الشريف، التلاوات الخاشعة، دروس التجويد، والأذكار"
     val isCompletelyEmpty = profile == null && teachers.isEmpty() && courses.isEmpty() && exams.isEmpty()
     val unlockedCourseIds = remember(enrollments) { enrollments.map { it.courseId }.toSet() }
     var inspectedTeacher by remember { mutableStateOf<Teacher?>(null) }
@@ -148,7 +152,7 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.School,
+                        imageVector = Icons.Rounded.MenuBook,
                         contentDescription = null,
                         tint = Amber500,
                         modifier = Modifier.size(22.dp)
@@ -276,7 +280,7 @@ fun HomeScreen(
                             color = Teal600.copy(alpha = 0.92f)
                         ) {
                             Text(
-                                text = "الأكاديمية الذكية",
+                                text = "اقرأ وارتقِ • المصحف الكامل",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
@@ -329,9 +333,9 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            HeroStatPill("${courses.size} كورس")
-                            HeroStatPill("${teachers.size} مدرس")
-                            HeroStatPill("${exams.size} امتحان")
+                            HeroStatPill("114 سورة")
+                            HeroStatPill("7 قرّاء")
+                            HeroStatPill("${courses.size} دورة")
                         }
                     }
                 }
@@ -347,10 +351,82 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                QuickActionTile("الكورسات", Icons.Rounded.AutoStories, Teal600, onNavigateCourses, Modifier.weight(1f))
-                QuickActionTile("الفيديو", Icons.Rounded.VideoLibrary, Sapphire800, onNavigateCourses, Modifier.weight(1f))
-                QuickActionTile("المدرسون", Icons.Rounded.Groups, Amber600, onNavigateTeachers, Modifier.weight(1f))
-                QuickActionTile("الامتحانات", Icons.Rounded.Quiz, SuccessGreen, onNavigateExams, Modifier.weight(1f))
+                QuickActionTile("المصحف", Icons.Rounded.MenuBook, Sapphire800, onOpenQuran, Modifier.weight(1f))
+                QuickActionTile("الأذكار", Icons.Rounded.Spa, Teal600, onOpenAdhkar, Modifier.weight(1f))
+                QuickActionTile("الدروس", Icons.Rounded.AutoStories, Amber600, onNavigateCourses, Modifier.weight(1f))
+                QuickActionTile("الاختبارات", Icons.Rounded.Quiz, SuccessGreen, onNavigateExams, Modifier.weight(1f))
+            }
+        }
+
+        // 3.5 Spotlight AI Assistant Card
+        item {
+            Surface(
+                onClick = onOpenAiAssistant,
+                shape = RoundedCornerShape(22.dp),
+                shadowElevation = 4.dp,
+                color = Sapphire900,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 860.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .testTag("home_ai_assistant_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Sapphire900, Sapphire800, Color(0xFF0B523F))
+                            )
+                        )
+                        .padding(16.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Brush.linearGradient(listOf(Amber500, Teal600))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = "مساعد الذكاء الاصطناعي",
+                                tint = Sapphire900,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "مساعد $academyName الذكي",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "تفسير وتدبر • أحكام التجويد • خطط حفظ • اختبارات فورية",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Amber500
+                        ) {
+                            Text(
+                                text = "اسأل الآن",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Sapphire900,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -381,7 +457,7 @@ fun HomeScreen(
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (isStaff) "ابدأ بتجهيز منصتك في ثانية" else "المحتوى التعليمي قيد الإعداد",
+                            text = if (isStaff) "جهّز مكتبة نور القرآن بضغطة واحدة" else "الحلقات والدروس قيد الإعداد",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
@@ -389,9 +465,9 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = if (isStaff) {
-                                "اضغط لتعبئة الأكاديمية بالمدرسين والكورسات والأكواد والملفات التجريبية أو أضف محتواك مباشرة من لوحة الإدارة."
+                                "اضغط لتعبئة المنصة بالقرّاء، دورات التجويد والتحفيظ، تلاوات صوتية حقيقية، ملفات PDF، واختبارات قرآنية."
                             } else {
-                                "يقوم مالك الأكاديمية حالياً بإضافة الكورسات والمدرسين والامتحانات. تفقد المنصة بعد قليل!"
+                                "يمكنك الآن قراءة المصحف الشريف كاملاً والأذكار والسبحة، وجاري إضافة الدورات والدروس من قِبل الإدارة."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -413,7 +489,7 @@ fun HomeScreen(
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                Text("تعبئة الأكاديمية بنموذج جاهز", style = MaterialTheme.typography.labelLarge)
+                                Text("تعبئة المنصة بالمحتوى القرآني الجاهز", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -440,7 +516,7 @@ fun HomeScreen(
             item {
                 Spacer(modifier = Modifier.height(18.dp))
                 TopSectionHeader(
-                    title = "الكورسات المميزة",
+                    title = "الدورات وحلقات القرآن",
                     actionLabel = "عرض الكل",
                     onActionClick = onNavigateCourses,
                     modifier = Modifier
@@ -534,7 +610,7 @@ fun HomeScreen(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = course.teacherName.ifBlank { "فريق الأكاديمية" },
+                                        text = course.teacherName.ifBlank { "فريق نور القرآن" },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1
@@ -575,7 +651,7 @@ fun HomeScreen(
             item {
                 Spacer(modifier = Modifier.height(20.dp))
                 TopSectionHeader(
-                    title = "أحدث المحاضرات المرئية",
+                    title = "تلاوات وفيديوهات مميزة",
                     actionLabel = "المكتبة",
                     onActionClick = onNavigateCourses,
                     modifier = Modifier
@@ -640,8 +716,8 @@ fun HomeScreen(
             item {
                 Spacer(modifier = Modifier.height(20.dp))
                 TopSectionHeader(
-                    title = "اختبر مستواك الآن",
-                    actionLabel = "كل الامتحانات",
+                    title = "اختبر علمك في القرآن والتجويد",
+                    actionLabel = "كل الاختبارات",
                     onActionClick = onNavigateExams,
                     modifier = Modifier
                         .widthIn(max = 860.dp)
@@ -743,8 +819,8 @@ fun HomeScreen(
             item {
                 Spacer(modifier = Modifier.height(20.dp))
                 TopSectionHeader(
-                    title = "من أجواء الأكاديمية",
-                    actionLabel = "المعرض",
+                    title = "رحاب القرآن والمساجد",
+                    actionLabel = "القرّاء والمعرض",
                     onActionClick = onNavigateTeachers,
                     modifier = Modifier
                         .widthIn(max = 860.dp)
