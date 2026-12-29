@@ -71,6 +71,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -85,6 +86,9 @@ import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.Teal500
 import com.example.ui.theme.Teal600
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LiveTv
+import java.util.Locale
 
 @Composable
 fun InAppVideoPlayerDialog(
@@ -94,6 +98,7 @@ fun InAppVideoPlayerDialog(
     onDismiss: () -> Unit
 ) {
     val resolved = remember(video.videoUrl) { VideoUrlHelper.resolve(video.videoUrl) }
+    val isLive = video.mediaKind == "live" || resolved.playableUrl.lowercase(Locale.US).contains(".m3u8")
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var reloadKey by remember { mutableStateOf(0) }
 
@@ -109,9 +114,9 @@ fun InAppVideoPlayerDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF07111C))
+                .background(Color(0xFF041A14))
                 .safeDrawingPadding(),
-            color = Color(0xFF07111C)
+            color = Color(0xFF041A14)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Top Player Bar
@@ -146,23 +151,44 @@ fun InAppVideoPlayerDialog(
                                 video.courseTitle
                             ).filter { it.isNotBlank() }.joinToString(" • "),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.72f),
+                            color = Color.White.copy(alpha = 0.74f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = Teal600.copy(alpha = 0.25f),
-                        border = BorderStroke(1.dp, Teal500.copy(alpha = 0.6f))
-                    ) {
-                        Text(
-                            text = if (resolved.type == VideoSourceType.DIRECT_STREAM) "HD مباشر" else "تشغيل مدمج",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Teal500,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        color = if (isLive) Color(0xFFDC2626).copy(alpha = 0.92f)
+                        else if (resolved.isAudioOnlyStream) Amber500.copy(alpha = 0.2f)
+                        else Teal600.copy(alpha = 0.28f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLive) Color(0xFFFCA5A5).copy(alpha = 0.7f)
+                            else if (resolved.isAudioOnlyStream) Amber500.copy(alpha = 0.65f)
+                            else Teal500.copy(alpha = 0.6f)
                         )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            if (isLive) {
+                                Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
+                            Text(
+                                text = when {
+                                    isLive -> "مباشر الآن"
+                                    resolved.isAudioOnlyStream -> "صوت MP3"
+                                    resolved.type == VideoSourceType.DIRECT_STREAM -> "فيديو HD"
+                                    else -> "مدمج"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isLive) Color.White else if (resolved.isAudioOnlyStream) Amber500 else Teal500,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 
@@ -207,7 +233,7 @@ fun InAppVideoPlayerDialog(
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.VideoLibrary,
+                                                    imageVector = Icons.Rounded.GraphicEq,
                                                     contentDescription = null,
                                                     tint = Amber500,
                                                     modifier = Modifier.size(28.dp)
@@ -248,7 +274,7 @@ fun InAppVideoPlayerDialog(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (resolved.type == VideoSourceType.DIRECT_STREAM) {
+                    if (resolved.type == VideoSourceType.DIRECT_STREAM && !isLive) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -348,16 +374,30 @@ fun InAppVideoPlayerDialog(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(Teal600.copy(alpha = 0.25f)),
+                                            .size(width = 78.dp, height = 50.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Sapphire900),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PlayArrow,
-                                            contentDescription = "تشغيل",
-                                            tint = Teal500
+                                        AcademyMediaImage(
+                                            imageKey = item.imageKey,
+                                            imageUrl = item.thumbnailUrl,
+                                            contentDescription = item.title,
+                                            modifier = Modifier.fillMaxSize()
                                         )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(Color.Black.copy(alpha = 0.36f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (item.mediaKind == "live") Icons.Rounded.LiveTv else Icons.Rounded.PlayArrow,
+                                                contentDescription = "تشغيل",
+                                                tint = if (item.mediaKind == "live") Color(0xFFFCA5A5) else Color.White,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
@@ -374,7 +414,7 @@ fun InAppVideoPlayerDialog(
                                                 .filter { it.isNotBlank() }
                                                 .joinToString(" • "),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.68f),
+                                            color = if (item.mediaKind == "live") Color(0xFFFCA5A5) else Color.White.copy(alpha = 0.68f),
                                             maxLines = 1
                                         )
                                     }
@@ -403,7 +443,14 @@ private fun NativeExoVideoPlayer(
 
     val exoPlayer = remember(key) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(url))
+            val isHls = url.lowercase(Locale.US).contains(".m3u8")
+            val mediaItem = MediaItem.Builder()
+                .setUri(url)
+                .apply {
+                    if (isHls) setMimeType(MimeTypes.APPLICATION_M3U8)
+                }
+                .build()
+            setMediaItem(mediaItem)
             playWhenReady = true
             prepare()
         }

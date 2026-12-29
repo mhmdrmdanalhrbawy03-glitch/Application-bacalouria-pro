@@ -72,6 +72,12 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.TextButton
 import com.example.data.BuiltInBookGuide
 import com.example.data.BuiltInQuranContent
 import com.example.data.Course
@@ -94,16 +100,20 @@ import java.util.Locale
 fun CoursesAndVideosScreen(
     courses: List<Course>,
     videos: List<VideoLesson>,
+    audioRecitations: List<VideoLesson> = BuiltInQuranContent.audioRecitations,
     materials: List<StudyMaterial>,
     enrollments: List<CourseEnrollment>,
     initialSubTab: Int = 0,
+    isSyncingMedia: Boolean = false,
+    onRefreshLiveMedia: (() -> Unit)? = null,
     onConsumeInitialSubTab: () -> Unit = {},
     onOpenVideo: (VideoLesson) -> Unit,
     onOpenMaterial: (StudyMaterial) -> Unit,
     onRedeemCourse: (Course) -> Unit,
     onAddFromDashboard: (() -> Unit)? = null
 ) {
-    var selectedTab by remember { mutableIntStateOf(initialSubTab.coerceIn(0, 3)) } // 0=Courses, 1=Recitations, 2=Books, 3=Lessons
+    var selectedTab by remember { mutableIntStateOf(initialSubTab.coerceIn(0, 3)) } // 0=Courses, 1=Videos/Live/Audio, 2=Books, 3=Lessons
+    var mediaMode by remember { mutableIntStateOf(0) } // 0=Real MP4 Videos, 1=Live Haramain TV, 2=MP3 Recitations
     var selectedFilter by remember { mutableStateOf("الكل") }
     var videoSearchQuery by remember { mutableStateOf("") }
     var selectedReciterFilter by remember { mutableStateOf("الكل") }
@@ -167,7 +177,7 @@ fun CoursesAndVideosScreen(
                     Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             ) {
-                Text("تلاوات", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("فيديو", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             SegmentedButton(
                 selected = selectedTab == 2,
@@ -382,27 +392,120 @@ fun CoursesAndVideosScreen(
                 }
             }
         } else if (selectedTab == 1) {
-            if (videos.isEmpty()) {
+            val activePool = remember(videos, audioRecitations, mediaMode) {
+                when (mediaMode) {
+                    1 -> videos.filter { it.mediaKind == "live" || it.videoUrl.lowercase(Locale.US).contains(".m3u8") }
+                    2 -> audioRecitations
+                    else -> videos.filter {
+                        it.mediaKind != "live" && it.mediaKind != "audio" &&
+                            !it.videoUrl.lowercase(Locale.US).contains(".m3u8")
+                    }
+                }
+            }
+            val liveCount = remember(videos) {
+                videos.count { it.mediaKind == "live" || it.videoUrl.lowercase(Locale.US).contains(".m3u8") }
+            }
+            val mp4Count = remember(videos) {
+                videos.count {
+                    it.mediaKind != "live" && it.mediaKind != "audio" &&
+                        !it.videoUrl.lowercase(Locale.US).contains(".m3u8")
+                }
+            }
+
+            // Real Video / Live TV / Audio Mode Chips
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item {
+                    FilterChip(
+                        selected = mediaMode == 0,
+                        onClick = {
+                            mediaMode = 0
+                            selectedReciterFilter = "الكل"
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("فيديو MP4 ($mp4Count)") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Sapphire800,
+                            selectedLabelColor = Amber500,
+                            selectedLeadingIconColor = Amber500
+                        )
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = mediaMode == 1,
+                        onClick = {
+                            mediaMode = 1
+                            selectedReciterFilter = "الكل"
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.LiveTv, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("بث مباشر ($liveCount)") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color(0xFFDC2626),
+                            selectedLabelColor = Color.White,
+                            selectedLeadingIconColor = Color.White
+                        )
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = mediaMode == 2,
+                        onClick = {
+                            mediaMode = 2
+                            selectedReciterFilter = "الكل"
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("تلاوات MP3 (${audioRecitations.size})") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Teal600,
+                            selectedLabelColor = Color.White,
+                            selectedLeadingIconColor = Color.White
+                        )
+                    )
+                }
+                if (onRefreshLiveMedia != null) {
+                    item {
+                        TextButton(
+                            onClick = onRefreshLiveMedia,
+                            enabled = !isSyncingMedia
+                        ) {
+                            if (isSyncingMedia) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Teal600)
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "تحديث الفيديوهات", modifier = Modifier.size(16.dp), tint = Teal600)
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isSyncingMedia) "جاري الجلب..." else "جلب المزيد", color = Teal600, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+
+            if (activePool.isEmpty()) {
                 EmptyStateCard(
-                    title = "مكتبة التلاوات والفيديو فارغة",
-                    description = if (onAddFromDashboard != null) {
-                        "أضف روابط التلاوات الصوتية (MP3) أو دروس الفيديو (YouTube أو MP4) من لوحة التحكم."
+                    title = "لا توجد مقاطع في هذا القسم",
+                    description = if (onRefreshLiveMedia != null) {
+                        "اضغط «جلب المزيد» لتحديث القائمة من مكتبة MP3Quran الرسمية مباشرة."
                     } else {
-                        "ستُعرض التلاوات والدروس المرئية هنا قريبًا."
+                        "سيتم إضافة المحتوى قريبًا."
                     },
                     icon = Icons.Rounded.PlayCircle,
-                    actionLabel = if (onAddFromDashboard != null) "إضافة فيديو من لوحة التحكم" else null,
-                    onAction = onAddFromDashboard,
+                    actionLabel = if (onRefreshLiveMedia != null) "تحديث القائمة" else null,
+                    onAction = onRefreshLiveMedia,
                     modifier = Modifier
                         .widthIn(max = 600.dp)
                         .padding(top = 24.dp)
                 )
             } else {
-                val reciterFilters = remember(videos) {
-                    listOf("الكل") + videos.map { it.teacherName }.filter { it.isNotBlank() }.distinct()
+                val reciterFilters = remember(activePool) {
+                    listOf("الكل") + activePool.map { it.teacherName }.filter { it.isNotBlank() }.distinct()
                 }
-                val filteredVideos = remember(videos, videoSearchQuery, selectedReciterFilter) {
-                    videos.filter { v ->
+                val filteredVideos = remember(activePool, videoSearchQuery, selectedReciterFilter) {
+                    activePool.filter { v ->
                         val q = videoSearchQuery.trim()
                         val matchesQuery = q.isEmpty() ||
                             v.title.contains(q, ignoreCase = true) ||
@@ -415,7 +518,15 @@ fun CoursesAndVideosScreen(
                 OutlinedTextField(
                     value = videoSearchQuery,
                     onValueChange = { videoSearchQuery = it },
-                    placeholder = { Text("ابحث عن سورة أو قارئ...") },
+                    placeholder = {
+                        Text(
+                            when (mediaMode) {
+                                1 -> "ابحث في القنوات المباشرة..."
+                                2 -> "ابحث عن سورة أو قارئ..."
+                                else -> "ابحث في الفيديوهات أو المشايخ..."
+                            }
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
                         if (videoSearchQuery.isNotEmpty()) {
@@ -428,17 +539,19 @@ fun CoursesAndVideosScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(reciterFilters) { r ->
-                        FilterChip(
-                            selected = selectedReciterFilter == r,
-                            onClick = { selectedReciterFilter = r },
-                            label = { Text(r, maxLines = 1) }
-                        )
+                if (reciterFilters.size > 2) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(reciterFilters) { r ->
+                            FilterChip(
+                                selected = selectedReciterFilter == r,
+                                onClick = { selectedReciterFilter = r },
+                                label = { Text(r, maxLines = 1) }
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -455,19 +568,24 @@ fun CoursesAndVideosScreen(
                             linkedCourse.paid &&
                             linkedCourse.requiresCode &&
                             linkedCourse.id !in unlockedCourseIds
+                        val isLive = video.mediaKind == "live" || video.videoUrl.lowercase(Locale.US).contains(".m3u8")
+                        val isAudio = video.mediaKind == "audio" || video.videoUrl.lowercase(Locale.US).endsWith(".mp3")
 
                         Surface(
                             onClick = {
                                 if (videoLocked && linkedCourse != null) onRedeemCourse(linkedCourse)
                                 else onOpenVideo(video)
                             },
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface,
                             tonalElevation = 2.dp,
                             border = BorderStroke(
-                                1.dp,
-                                if (videoLocked) Amber500.copy(alpha = 0.45f)
-                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                if (isLive) 1.4.dp else 1.dp,
+                                when {
+                                    isLive -> Color(0xFFDC2626).copy(alpha = 0.6f)
+                                    videoLocked -> Amber500.copy(alpha = 0.45f)
+                                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                }
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -477,31 +595,43 @@ fun CoursesAndVideosScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(width = 122.dp, height = 88.dp)
+                                        .size(width = 128.dp, height = 88.dp)
                                         .clip(RoundedCornerShape(14.dp))
+                                        .background(Sapphire900)
                                 ) {
                                     AcademyMediaImage(
                                         imageKey = video.imageKey,
+                                        imageUrl = video.thumbnailUrl,
                                         contentDescription = video.title,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(Color.Black.copy(alpha = 0.42f)),
+                                            .background(Color.Black.copy(alpha = 0.34f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(50),
-                                            color = if (videoLocked) Amber500 else Teal600,
+                                            color = when {
+                                                videoLocked -> Amber500
+                                                isLive -> Color(0xFFDC2626)
+                                                isAudio -> Amber500
+                                                else -> Teal600
+                                            },
                                             modifier = Modifier.size(38.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    imageVector = if (videoLocked) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
+                                                    imageVector = when {
+                                                        videoLocked -> Icons.Rounded.Lock
+                                                        isLive -> Icons.Rounded.LiveTv
+                                                        isAudio -> Icons.Rounded.GraphicEq
+                                                        else -> Icons.Rounded.PlayArrow
+                                                    },
                                                     contentDescription = if (videoLocked) "يتطلب كود" else "تشغيل",
-                                                    tint = if (videoLocked) Sapphire900 else Color.White,
-                                                    modifier = Modifier.size(22.dp)
+                                                    tint = if (videoLocked || isAudio) Sapphire900 else Color.White,
+                                                    modifier = Modifier.size(21.dp)
                                                 )
                                             }
                                         }
@@ -509,13 +639,14 @@ fun CoursesAndVideosScreen(
                                     if (video.durationText.isNotBlank()) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = Color.Black.copy(alpha = 0.72f),
+                                            color = if (isLive) Color(0xFFDC2626) else Color.Black.copy(alpha = 0.78f),
                                             modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
                                         ) {
                                             Text(
                                                 text = video.durationText,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color.White,
+                                                fontWeight = if (isLive) FontWeight.Bold else FontWeight.Normal,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -523,20 +654,25 @@ fun CoursesAndVideosScreen(
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(video.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(video.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     if (video.courseTitle.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(3.dp))
                                         Text(
                                             text = if (videoLocked) "مقفول • ${video.courseTitle}" else video.courseTitle,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (videoLocked) Amber500 else MaterialTheme.colorScheme.secondary,
+                                            color = when {
+                                                videoLocked -> Amber500
+                                                isLive -> Color(0xFFDC2626)
+                                                else -> MaterialTheme.colorScheme.secondary
+                                            },
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = video.teacherName.ifBlank { "درس مسجل" },
+                                        text = video.teacherName.ifBlank { "فيديو قرآني" },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1

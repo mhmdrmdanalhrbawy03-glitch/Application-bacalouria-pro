@@ -124,6 +124,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsActive
 import com.example.data.BuiltInQuranContent
+import com.example.data.LiveQuranMediaService
 import com.example.ui.components.UpdateCenterSheet
 import com.example.ui.screens.PrayerAndAdhanScreen
 import com.example.ui.theme.Amber500
@@ -289,15 +290,29 @@ private fun AcademyMainContent(
     val rawGallery: List<GalleryPhoto> = (galleryState as? UiState.Success)?.data ?: emptyList()
     val rawExams: List<InteractiveExam> = (examsState as? UiState.Success)?.data ?: emptyList()
 
-    // Merge Firestore content with complete built-in Quran library (Firestore overrides matching IDs)
+    // Live real videos fetched from official mp3quran.net API (no fake videos!)
+    var liveApiVideos by remember { mutableStateOf<List<VideoLesson>>(emptyList()) }
+    var isSyncingMedia by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val fetchedLive = LiveQuranMediaService.fetchLiveChannels()
+        val fetchedVids = LiveQuranMediaService.fetchAllRealVideos()
+        if (fetchedLive.isNotEmpty() || fetchedVids.isNotEmpty()) {
+            liveApiVideos = (fetchedLive + fetchedVids).distinctBy { it.videoUrl }
+        }
+    }
+
+    // Merge Firestore content with complete built-in Quran library + live MP3Quran videos
     val teachers: List<Teacher> = remember(rawTeachers) {
         (rawTeachers + BuiltInQuranContent.teachers).distinctBy { it.id }
     }
     val courses: List<Course> = remember(rawCourses) {
         (rawCourses + BuiltInQuranContent.courses).distinctBy { it.id }
     }
-    val videos: List<VideoLesson> = remember(rawVideos) {
-        (rawVideos + BuiltInQuranContent.videos).distinctBy { it.id }
+    val videos: List<VideoLesson> = remember(rawVideos, liveApiVideos) {
+        (rawVideos + BuiltInQuranContent.videos + liveApiVideos)
+            .distinctBy { it.id }
+            .distinctBy { it.videoUrl.ifBlank { it.id } }
     }
     val gallery: List<GalleryPhoto> = remember(rawGallery) {
         (rawGallery + BuiltInQuranContent.gallery).distinctBy { it.id }
@@ -579,9 +594,28 @@ private fun AcademyMainContent(
                                 1 -> CoursesAndVideosScreen(
                                     courses = courses,
                                     videos = videos,
+                                    audioRecitations = BuiltInQuranContent.audioRecitations,
                                     materials = materials,
                                     enrollments = enrollments,
                                     initialSubTab = coursesInitialSubTab,
+                                    isSyncingMedia = isSyncingMedia,
+                                    onRefreshLiveMedia = {
+                                        if (!isSyncingMedia) {
+                                            scope.launch {
+                                                isSyncingMedia = true
+                                                val fetchedLive = LiveQuranMediaService.fetchLiveChannels()
+                                                val fetchedVids = LiveQuranMediaService.fetchAllRealVideos()
+                                                isSyncingMedia = false
+                                                val combined = (fetchedLive + fetchedVids).distinctBy { it.videoUrl }
+                                                if (combined.isNotEmpty()) {
+                                                    liveApiVideos = combined
+                                                    snackbarHostState.showSnackbar("تم تحديث ${combined.size} فيديو وقناة مباشرة حقيقية.")
+                                                } else {
+                                                    snackbarHostState.showSnackbar("تعذّر تحديث المكتبة الآن. تحقق من الاتصال بالإنترنت.")
+                                                }
+                                            }
+                                        }
+                                    },
                                     onConsumeInitialSubTab = { coursesInitialSubTab = 0 },
                                     onOpenVideo = { playingVideo = it },
                                     onOpenMaterial = { viewingMaterial = it },

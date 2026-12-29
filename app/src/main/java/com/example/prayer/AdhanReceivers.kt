@@ -26,9 +26,16 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val prayer = PrayerType.entries.firstOrNull { it.key == prayerKey } ?: PrayerType.FAJR
         val settings = PrayerPrefs.load(context)
 
-        AdhanNotifier.postAdhanNotification(context, prayer, settings.speakAdhanVoice)
+        AdhanNotifier.postAdhanNotification(context, prayer, settings.speakAdhanVoice, settings)
         // Always schedule the next prayer alarm so Adhan keeps working continuously
         AdhanAlarmScheduler.scheduleNextAdhan(context, settings)
+    }
+}
+
+class AdhanStopReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        AdhanAudioManager.stop()
+        context.getSystemService(NotificationManager::class.java)?.cancel(5100)
     }
 }
 
@@ -80,8 +87,15 @@ object AdhanNotifier {
             true
         }
 
-    fun postAdhanNotification(context: Context, prayer: PrayerType, speakVoice: Boolean) {
+    fun postAdhanNotification(
+        context: Context,
+        prayer: PrayerType,
+        playRealAdhan: Boolean,
+        settings: PrayerSettings = PrayerPrefs.load(context)
+    ) {
         AdhanAlarmScheduler.ensureChannels(context)
+        val voice = settings.voiceFor(prayer)
+
         val openIntent = PendingIntent.getActivity(
             context,
             0,
@@ -91,32 +105,47 @@ object AdhanNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val stopIntent = PendingIntent.getBroadcast(
+            context,
+            99,
+            Intent(context, AdhanStopReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val title = "حان الآن موعد أذان ${prayer.labelAr}"
-        val body = "الله أكبر، الله أكبر • حيّ على الصلاة، حيّ على الفلاح."
+        val body = "بصوت: ${voice.nameAr} • ${voice.mosqueOrCountryAr}"
 
         if (hasNotificationPermission(context)) {
             val notif = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_ADHAN)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setStyle(NotificationCompat.BigTextStyle().bigText("$body\nالله أكبر، الله أكبر • حيّ على الصلاة، حيّ على الفلاح."))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setSound(alarmUri)
+                .setSilent(playRealAdhan) // Avoid overlapping default beep over the real Sheikh Adhan MP3!
                 .setAutoCancel(true)
+                .setDeleteIntent(stopIntent)
+                .addAction(android.R.drawable.ic_media_pause, "إيقاف الأذان", stopIntent)
                 .setContentIntent(openIntent)
                 .build()
 
             context.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ADHAN_ID, notif)
         }
 
-        if (speakVoice) {
-            speakArabicOnce(
-                context.applicationContext,
-                "الله أكبر، الله أكبر. حان الآن موعد أذان ${prayer.labelAr}."
+        if (playRealAdhan) {
+            AdhanAudioManager.playVoice(
+                context = context.applicationContext,
+                voice = voice,
+                asAlarm = true,
+                onError = {
+                    // Fallback to system alarm ringtone only if offline and voice wasn't cached yet
+                    runCatching {
+                        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        RingtoneManager.getRingtone(context.applicationContext, uri)?.play()
+                    }
+                }
             )
         }
     }
@@ -182,7 +211,7 @@ object AdhanNotifier {
     }
 
     fun triggerTestAdhan(context: Context, nextPrayer: PrayerType) {
-        postAdhanNotification(context, nextPrayer, speakVoice = true)
+        postAdhanNotification(context, nextPrayer, playRealAdhan = true)
     }
 
     fun triggerTestDhikr(context: Context) {

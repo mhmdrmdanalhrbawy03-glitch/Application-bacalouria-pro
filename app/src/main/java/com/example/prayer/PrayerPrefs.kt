@@ -13,6 +13,8 @@ data class PrayerSettings(
         .filter { it.isObligatory }
         .associateWith { true },
     val speakAdhanVoice: Boolean = true,
+    val adhanVoiceId: String = "makkah_ali_mulla",
+    val fajrAdhanVoiceId: String = "makkah_fajr",
     val autoAdhkarEnabled: Boolean = true,
     val adhkarIntervalMinutes: Int = 60,
     val speakAdhkarVoice: Boolean = false,
@@ -27,6 +29,9 @@ data class PrayerSettings(
         get() = if (useCustomLocation && customLabel.isNotBlank()) customLabel
         else "${activeCity.nameAr}، ${activeCity.countryAr}"
 
+    fun voiceFor(prayer: PrayerType): AdhanVoice =
+        AdhanVoices.byId(if (prayer == PrayerType.FAJR) fajrAdhanVoiceId else adhanVoiceId)
+
     fun isPrayerEnabled(type: PrayerType): Boolean = enabledPrayers[type] ?: type.isObligatory
 }
 
@@ -40,6 +45,8 @@ object PrayerPrefs {
     private const val K_CUSTOM_LABEL = "custom_label"
     private const val K_METHOD = "calc_method"
     private const val K_SPEAK_ADHAN = "speak_adhan_voice"
+    private const val K_ADHAN_VOICE_ID = "adhan_voice_id"
+    private const val K_FAJR_ADHAN_VOICE_ID = "fajr_adhan_voice_id"
     private const val K_AUTO_ADHKAR = "auto_adhkar_enabled"
     private const val K_ADHKAR_INTERVAL = "adhkar_interval_min"
     private const val K_SPEAK_ADHKAR = "speak_adhkar_voice"
@@ -64,6 +71,8 @@ object PrayerPrefs {
             method = CalculationMethod.fromKey(sp.getString(K_METHOD, CalculationMethod.EGYPT.key)),
             enabledPrayers = enabled,
             speakAdhanVoice = sp.getBoolean(K_SPEAK_ADHAN, true),
+            adhanVoiceId = sp.getString(K_ADHAN_VOICE_ID, "makkah_ali_mulla") ?: "makkah_ali_mulla",
+            fajrAdhanVoiceId = sp.getString(K_FAJR_ADHAN_VOICE_ID, "makkah_fajr") ?: "makkah_fajr",
             autoAdhkarEnabled = sp.getBoolean(K_AUTO_ADHKAR, true),
             adhkarIntervalMinutes = sp.getInt(K_ADHKAR_INTERVAL, 60).takeIf { it in supportedIntervals } ?: 60,
             speakAdhkarVoice = sp.getBoolean(K_SPEAK_ADHKAR, false),
@@ -81,6 +90,8 @@ object PrayerPrefs {
             .putString(K_CUSTOM_LABEL, settings.customLabel)
             .putString(K_METHOD, settings.method.key)
             .putBoolean(K_SPEAK_ADHAN, settings.speakAdhanVoice)
+            .putString(K_ADHAN_VOICE_ID, settings.adhanVoiceId)
+            .putString(K_FAJR_ADHAN_VOICE_ID, settings.fajrAdhanVoiceId)
             .putBoolean(K_AUTO_ADHKAR, settings.autoAdhkarEnabled)
             .putInt(K_ADHKAR_INTERVAL, settings.adhkarIntervalMinutes)
             .putBoolean(K_SPEAK_ADHKAR, settings.speakAdhkarVoice)

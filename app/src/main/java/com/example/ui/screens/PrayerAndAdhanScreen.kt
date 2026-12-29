@@ -72,6 +72,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.runtime.collectAsState
+import com.example.prayer.AdhanAudioManager
+import com.example.prayer.AdhanVoices
+import com.example.ui.components.AdhanVoicePickerSheet
 import com.example.prayer.AdhanAlarmScheduler
 import com.example.prayer.AdhanNotifier
 import com.example.prayer.CalculationMethod
@@ -100,7 +105,10 @@ fun PrayerAndAdhanScreen(
     var settings by remember { mutableStateOf(PrayerPrefs.load(context)) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showCitySheet by remember { mutableStateOf(false) }
+    var showVoiceSheet by remember { mutableStateOf(false) }
+    var openFajrVoiceTab by remember { mutableStateOf(false) }
     var hasNotifPermission by remember { mutableStateOf(AdhanNotifier.hasNotificationPermission(context)) }
+    val playingVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -479,12 +487,18 @@ fun PrayerAndAdhanScreen(
                 }
             }
 
-            // Adhan Voice Settings & Test Button
+            // Real Sheikh Adhan Voice Selector & Test Card
             item {
+                val regularVoice = remember(settings.adhanVoiceId) { AdhanVoices.byId(settings.adhanVoiceId) }
+                val fajrVoice = remember(settings.fajrAdhanVoiceId) { AdhanVoices.byId(settings.fajrAdhanVoiceId) }
+                val regularCached = remember(regularVoice.id) { AdhanAudioManager.isDownloaded(context, regularVoice.id) }
+                val fajrCached = remember(fajrVoice.id) { AdhanAudioManager.isDownloaded(context, fajrVoice.id) }
+                val isTestPlaying = playingVoiceId != null
+
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.2.dp, Amber600.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -494,12 +508,12 @@ fun PrayerAndAdhanScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = Sapphire800)
+                                Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = Amber600)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
-                                    Text("نطق الأذان صوتياً تلقائياً", fontWeight = FontWeight.Bold)
+                                    Text("تشغيل الأذان بصوت المشايخ", fontWeight = FontWeight.Bold, color = Sapphire800)
                                     Text(
-                                        "يُشغّل نداء الأذان بالعربية عند دخول وقت الصلاة",
+                                        "أذان حقيقي مسجل من الحرمين وكبار القرّاء (${AdhanVoices.all.size} صوتاً)",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -512,17 +526,89 @@ fun PrayerAndAdhanScreen(
                             )
                         }
 
-                        Button(
+                        // Regular Prayer Muezzin Row
+                        Surface(
                             onClick = {
-                                AdhanNotifier.triggerTestAdhan(context, nextPrayer.type)
-                                onFeedback("تم تشغيل تجربة تنبيه الأذان الآن.")
+                                openFajrVoiceTab = false
+                                showVoiceSheet = true
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Sapphire800, contentColor = Amber500),
-                            modifier = Modifier.fillMaxWidth().testTag("test_adhan_btn")
+                            shape = RoundedCornerShape(14.dp),
+                            color = Sapphire800.copy(alpha = 0.06f),
+                            border = BorderStroke(1.dp, Sapphire800.copy(alpha = 0.14f)),
+                            modifier = Modifier.fillMaxWidth().testTag("pick_regular_adhan_btn")
                         ) {
-                            Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("تجربة صوت وتنبيه الأذان الآن", fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("مؤذن الصلوات (الظهر • العصر • المغرب • العشاء)", style = MaterialTheme.typography.labelSmall, color = Teal600, fontWeight = FontWeight.Bold)
+                                    Text(regularVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Sapphire900)
+                                    Text(
+                                        text = if (regularCached) "${regularVoice.mosqueOrCountryAr} • محفوظ أوفلاين" else regularVoice.mosqueOrCountryAr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (regularCached) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text("تغيير", style = MaterialTheme.typography.labelLarge, color = Amber600, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        // Fajr Prayer Muezzin Row
+                        Surface(
+                            onClick = {
+                                openFajrVoiceTab = true
+                                showVoiceSheet = true
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Amber500.copy(alpha = 0.1f),
+                            border = BorderStroke(1.dp, Amber600.copy(alpha = 0.3f)),
+                            modifier = Modifier.fillMaxWidth().testTag("pick_fajr_adhan_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("مؤذن صلاة الفجر (الصلاة خير من النوم)", style = MaterialTheme.typography.labelSmall, color = Amber600, fontWeight = FontWeight.Bold)
+                                    Text(fajrVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Sapphire900)
+                                    Text(
+                                        text = if (fajrCached) "${fajrVoice.mosqueOrCountryAr} • محفوظ أوفلاين" else fajrVoice.mosqueOrCountryAr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (fajrCached) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text("تغيير", style = MaterialTheme.typography.labelLarge, color = Amber600, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = {
+                                    if (isTestPlaying) {
+                                        AdhanAudioManager.stop()
+                                        onFeedback("تم إيقاف الأذان.")
+                                    } else {
+                                        AdhanNotifier.triggerTestAdhan(context, nextPrayer.type)
+                                        onFeedback("جاري تشغيل أذان ${settings.voiceFor(nextPrayer.type).nameAr}...")
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isTestPlaying) Amber600 else Sapphire800,
+                                    contentColor = if (isTestPlaying) Sapphire900 else Amber500
+                                ),
+                                modifier = Modifier.weight(1f).testTag("test_adhan_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isTestPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (isTestPlaying) "إيقاف الأذان" else "سماع الأذان الآن", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -705,6 +791,18 @@ fun PrayerAndAdhanScreen(
                 Spacer(modifier = Modifier.height(18.dp))
             }
         }
+    }
+
+    if (showVoiceSheet) {
+        AdhanVoicePickerSheet(
+            selectedRegularId = settings.adhanVoiceId,
+            selectedFajrId = settings.fajrAdhanVoiceId,
+            initialFajrTab = openFajrVoiceTab,
+            onSelectRegular = { voice -> updateSettings(settings.copy(adhanVoiceId = voice.id)) },
+            onSelectFajr = { voice -> updateSettings(settings.copy(fajrAdhanVoiceId = voice.id)) },
+            onFeedback = onFeedback,
+            onDismiss = { showVoiceSheet = false }
+        )
     }
 }
 

@@ -75,6 +75,7 @@ import com.example.ui.components.AnnouncementTicker
 import com.example.ui.components.TeacherQuickSheet
 import com.example.ui.components.TopSectionHeader
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
@@ -154,6 +155,10 @@ fun HomeScreen(
     val userInitial = userDisplayName.trim().firstOrNull()?.uppercase()
         ?: userEmail?.trim()?.firstOrNull()?.uppercase()
         ?: "م"
+
+    val liveChannels = remember(videos) {
+        videos.filter { it.mediaKind == "live" }.ifEmpty { BuiltInQuranContent.liveChannels }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -421,6 +426,78 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // 2.7 Live 24/7 Makkah & Madinah TV Cards
+        if (liveChannels.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 860.dp)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    liveChannels.take(2).forEach { ch ->
+                        val isMakkah = ch.title.contains("مكة") || ch.title.contains("القرآن")
+                        Surface(
+                            onClick = { onOpenVideo(ch) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = Sapphire900,
+                            border = BorderStroke(1.dp, Color(0xFFDC2626).copy(alpha = 0.55f)),
+                            modifier = Modifier.weight(1f).testTag(if (isMakkah) "live_makkah_card" else "live_madinah_card")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.linearGradient(
+                                            if (isMakkah) listOf(Color(0xFF0A2E24), Color(0xFF173D30))
+                                            else listOf(Color(0xFF0B3228), Color(0xFF28431F))
+                                        )
+                                    )
+                                    .padding(12.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = Color(0xFFDC2626)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
+                                                Spacer(modifier = Modifier.width(3.dp))
+                                                Text("مباشر", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        Text("24/7", style = MaterialTheme.typography.labelSmall, color = Amber500, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        text = if (isMakkah) "قناة القرآن — مكة" else "قناة السنة — المدينة",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isMakkah) "بث مباشر من المسجد الحرام" else "بث مباشر من المسجد النبوي",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -787,13 +864,14 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .widthIn(max = 860.dp)
                 ) {
-                    itemsIndexed(videos.take(6), key = { idx, v -> v.id.ifBlank { "vid_$idx" } }) { _, video ->
+                    val featuredVideos = videos.filter { it.mediaKind != "live" }.ifEmpty { videos }
+                    itemsIndexed(featuredVideos.take(10), key = { idx, v -> v.id.ifBlank { "vid_$idx" } }) { _, video ->
                         Surface(
                             onClick = { onOpenVideo(video) },
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-                            modifier = Modifier.width(236.dp)
+                            modifier = Modifier.width(248.dp)
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),
@@ -801,19 +879,21 @@ fun HomeScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(RoundedCornerShape(14.dp)),
+                                        .size(width = 80.dp, height = 64.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Sapphire900),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     AcademyMediaImage(
                                         imageKey = video.imageKey,
+                                        imageUrl = video.thumbnailUrl,
                                         contentDescription = video.title,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(Sapphire900.copy(alpha = 0.42f)),
+                                            .background(Sapphire900.copy(alpha = 0.34f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(Icons.Rounded.PlayCircle, contentDescription = "تشغيل", tint = Color.White, modifier = Modifier.size(28.dp))
@@ -823,7 +903,13 @@ fun HomeScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(video.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Spacer(modifier = Modifier.height(3.dp))
-                                    Text(video.durationText.ifBlank { "مشاهدة الآن" }, style = MaterialTheme.typography.labelSmall, color = Teal600)
+                                    Text(
+                                        text = "${video.teacherName.ifBlank { "تلاوة" }} • ${video.durationText.ifBlank { "MP4" }}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Teal600,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }

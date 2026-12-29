@@ -119,6 +119,8 @@ data class VideoLesson(
     val teacherName: String = "",
     val durationText: String = "",
     val imageKey: String = "tech",
+    val thumbnailUrl: String = "",
+    val mediaKind: String = "video", // "video", "live", "audio"
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

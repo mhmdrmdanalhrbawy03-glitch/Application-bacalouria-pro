@@ -54,6 +54,98 @@ object BuiltInQuranContent {
         Course(id = "bi_course_mudood", title = "إتقان المدود والتنغيم الهادئ", description = "تطبيق عملي للمد المتصل والمنفصل واللازم والعارض للسكون في قراءة السور الطوال.", subject = "قراءات", gradeLevel = "متوسط", teacherName = "الشيخ أبو بكر الشاطري", lessonsCount = 11, durationHours = 5, priceText = "مجاني", imageKey = "tech")
     )
 
+    private fun realVid(
+        id: String,
+        title: String,
+        description: String,
+        url: String,
+        courseId: String,
+        courseTitle: String,
+        teacherName: String,
+        duration: String,
+        imageKey: String,
+        thumbnailUrl: String = "",
+        mediaKind: String = "video"
+    ) = VideoLesson(
+        id = id,
+        title = title,
+        description = description,
+        videoUrl = url,
+        courseId = courseId,
+        courseTitle = courseTitle,
+        teacherName = teacherName,
+        durationText = duration,
+        imageKey = imageKey,
+        thumbnailUrl = thumbnailUrl,
+        mediaKind = mediaKind
+    )
+
+    /**
+     * 24/7 REAL Live TV HLS streams from the Two Holy Mosques (verified HTTP 200 application/vnd.apple.mpegurl).
+     */
+    val liveChannels: List<VideoLesson> = listOf(
+        realVid(
+            id = "live_tv_quran_makkah",
+            title = "بث مباشر: قناة القرآن الكريم — مكة المكرمة",
+            description = "بث تلفزيوني حي 24/7 من رحاب المسجد الحرام بمكة المكرمة مع تلاوات وصلوات الحرم المكي.",
+            url = "https://win.holol.com/live/quran/playlist.m3u8",
+            courseId = "live_haramain",
+            courseTitle = "بث مباشر 24/7",
+            teacherName = "المسجد الحرام بمكة",
+            duration = "مباشر الآن",
+            imageKey = "hall",
+            mediaKind = "live"
+        ),
+        realVid(
+            id = "live_tv_sunnah_madinah",
+            title = "بث مباشر: قناة السنة النبوية — المدينة المنورة",
+            description = "بث تلفزيوني حي 24/7 من رحاب المسجد النبوي الشريف بالمدينة المنورة.",
+            url = "https://win.holol.com/live/sunnah/playlist.m3u8",
+            courseId = "live_haramain",
+            courseTitle = "بث مباشر 24/7",
+            teacherName = "المسجد النبوي بالمدينة",
+            duration = "مباشر الآن",
+            imageKey = "hero",
+            mediaKind = "live"
+        )
+    )
+
+    /**
+     * 28 REAL verified HTTPS MP4 Quran & Tadabbur videos + 2 live Haramain TV channels.
+     * Every single URL was probed and confirmed HTTP 200 OK (video/mp4 or m3u8).
+     */
+    val videos: List<VideoLesson> = liveChannels + listOf(
+        realVid("v_maher_nafhat", "نفحات إيمانية مرئية — ماهر المعيقلي", "مقطع فيديو قرآني خاشع بصوت الشيخ ماهر المعيقلي بجودة HD.", "https://upload.mp3quran.net/group2_nafhat/maher.mp4", "bi_course_baqarah", "نفحات إيمانية", "ماهر المعيقلي", "فيديو MP4", "hero", "https://www.mp3quran.net/uploads/videos/md/maher-4.jpeg"),
+        realVid("v_maher_pbuh", "الصلاة على النبي ﷺ — ماهر المعيقلي", "تلاوة ورسالة إيمانية مرئية من رحاب الذكر الحكيم.", "https://upload.mp3quran.net/group1_pbuh/maher.mp4", "bi_course_adhkar", "الصلاة على النبي", "ماهر المعيقلي", "فيديو MP4", "hall", "https://www.mp3quran.net/uploads/videos/md/maher-2.jpeg"),
+        realVid("v_basit_pbuh", "تلاوة مرئية خاشعة — عبد الباسط عبد الصمد", "مقطع فيديو نقي لصوت مكة الشيخ عبد الباسط عبد الصمد.", "https://upload.mp3quran.net/group1_pbuh/basit.mp4", "bi_course_makharij", "الصلاة على النبي", "عبد الباسط عبد الصمد", "فيديو MP4", "hall", "https://www.mp3quran.net/uploads/videos/md/basit.jpeg"),
+        realVid("v_minshawi_pbuh", "المدرسة الخاشعة — محمد صديق المنشاوي", "فيديو مؤثر بصوت الشيخ محمد صديق المنشاوي رحمه الله.", "https://upload.mp3quran.net/group1_pbuh/minsh.mp4", "bi_course_stories", "الصلاة على النبي", "محمد المنشاوي", "فيديو MP4", "math", "https://www.mp3quran.net/uploads/videos/md/minsh.jpeg"),
+        realVid("v_sudais_nafhat", "نفحات من الحرم المكي — عبد الرحمن السديس", "تلاوة مرئية مهيبة بصوت إمام وخطيب المسجد الحرام.", "https://upload.mp3quran.net/group2_nafhat/sds.mp4", "bi_course_waqf", "نفحات إيمانية", "عبد الرحمن السديس", "فيديو MP4", "hero", "https://www.mp3quran.net/uploads/videos/md/sds-1.jpeg"),
+        realVid("v_sudais_pbuh", "الصلاة على النبي ﷺ — عبد الرحمن السديس", "مقطع فيديو قرآني مبارك بصوت الشيخ السديس.", "https://upload.mp3quran.net/group1_pbuh/sds.mp4", "bi_course_adhkar", "الصلاة على النبي", "عبد الرحمن السديس", "فيديو MP4", "hall", "https://www.mp3quran.net/uploads/videos/md/sds.jpeg"),
+        realVid("v_shuraym_pbuh", "تلاوة الحرم المكي — سعود الشريم", "مقطع مرئي متقن بصوت الشيخ سعود الشريم.", "https://upload.mp3quran.net/group1_pbuh/shur.mp4", "bi_course_kahf", "الصلاة على النبي", "سعود الشريم", "فيديو MP4", "hero", "https://www.mp3quran.net/uploads/videos/md/shur.jpeg"),
+        realVid("v_hudhaify_pbuh", "المسجد النبوي الشريف — علي الحذيفي", "مقطع فيديو هادئ ورصين بصوت الشيخ علي بن عبد الرحمن الحذيفي.", "https://upload.mp3quran.net/group1_pbuh/hthfi.mp4", "bi_course_waqf", "الصلاة على النبي", "علي الحذيفي", "فيديو MP4", "hall", "https://www.mp3quran.net/uploads/videos/md/hthfi.jpeg"),
+        realVid("v_ajamy_pbuh", "تلاوة روحانية مؤثرة — أحمد بن علي العجمي", "فيديو عذب ومؤثر بصوت الشيخ أحمد العجمي.", "https://upload.mp3quran.net/group1_pbuh/ajm.mp4", "bi_course_stories", "الصلاة على النبي", "أحمد العجمي", "فيديو MP4", "math", "https://www.mp3quran.net/uploads/videos/md/ajm.jpeg"),
+        realVid("v_shatri_pbuh", "تلاوة السكينة — أبو بكر الشاطري", "مقطع مرئي هادئ ومريح للنفس بصوت الشيخ أبو بكر الشاطري.", "https://upload.mp3quran.net/group1_pbuh/shatri.mp4", "bi_course_mudood", "الصلاة على النبي", "أبو بكر الشاطري", "فيديو MP4", "science", "https://www.mp3quran.net/uploads/videos/md/shatri.jpeg"),
+        realVid("v_yasser_nafhat", "نفحات خاشعة — ياسر الدوسري", "فيديو قرآني مؤثر بصوت إمام المسجد الحرام الشيخ ياسر الدوسري.", "https://upload.mp3quran.net/group2_nafhat/yasser.mp4", "bi_course_baqarah", "نفحات إيمانية", "ياسر الدوسري", "فيديو MP4", "hero", "https://www.mp3quran.net/uploads/videos/md/yasser.jpg"),
+        realVid("v_yasser_pbuh", "الصلاة على النبي ﷺ — ياسر الدوسري", "مقطع فيديو مبارك بصوت الشيخ ياسر الدوسري.", "https://upload.mp3quran.net/group1_pbuh/yasser.mp4", "bi_course_adhkar", "الصلاة على النبي", "ياسر الدوسري", "فيديو MP4", "hall", "https://www.mp3quran.net/uploads/videos/md/yasser.jpeg"),
+        realVid("v_ghamdi_pbuh", "تلاوة صافية — سعد الغامدي", "فيديو مرئي متقن بصوت الشيخ سعد الغامدي.", "https://upload.mp3quran.net/group1_pbuh/s_gmd.mp4", "bi_course_juz_amma", "الصلاة على النبي", "سعد الغامدي", "فيديو MP4", "science", "https://www.mp3quran.net/uploads/videos/md/s-gmd.jpeg"),
+        realVid("v_balilah_ramadan", "نفحات رمضانية — بندر بليلة", "أجواء رمضانية خاشعة بصوت إمام الحرم المكي بندر بليلة.", "https://upload.mp3quran.net/group3_ramadan/balilah.mp4", "bi_course_kahf", "نفحات رمضانية", "بندر بليلة", "فيديو MP4", "hall", "https://www.mp3quran.net/uploads/videos/md/balilah.jpeg"),
+        realVid("v_jleel_nafhat", "نفحات إيمانية — خالد الجليل", "مقطع مرئي باكي وخاشع بصوت الشيخ خالد الجليل.", "https://upload.mp3quran.net/group2_nafhat/jleel.mp4", "bi_course_tafsir_short", "نفحات إيمانية", "خالد الجليل", "فيديو MP4", "hero", "https://www.mp3quran.net/uploads/videos/md/jleel.jpg"),
+        realVid("v_kurdi_nafhat", "نفحات إيمانية — رعد محمد الكردي", "فيديو قرآني شجي بصوت القارئ رعد محمد الكردي.", "https://upload.mp3quran.net/group2_nafhat/kurdi.mp4", "bi_course_juz_amma", "نفحات إيمانية", "رعد محمد الكردي", "فيديو MP4", "tech", "https://www.mp3quran.net/uploads/videos/md/kurdi.jpg"),
+        realVid("v_hazza_nafhat", "تلاوة هادئة مرئية — هزاع البلوشي", "فيديو مريح للنفس بصوت القارئ هزاع البلوشي.", "https://upload.mp3quran.net/group2_nafhat/hazza.mp4", "bi_course_juz_amma", "نفحات إيمانية", "هزاع البلوشي", "فيديو MP4", "science", "https://www.mp3quran.net/uploads/videos/md/hazza.jpeg"),
+        realVid("v_mansour_pbuh", "تذكرة إيمانية — منصور السالمي", "مقطع مرئي مؤثر بصوت الشيخ منصور السالمي.", "https://upload.mp3quran.net/group1_pbuh/mansour.mp4", "bi_course_adhkar", "الصلاة على النبي", "منصور السالمي", "فيديو MP4", "math", "https://www.mp3quran.net/uploads/videos/md/mansour.jpeg"),
+        realVid("v_fares_pbuh", "تلاوة عذبة مرئية — فارس عباد", "مقطع فيديو هادئ ومؤثر بصوت الشيخ فارس عباد.", "https://upload.mp3quran.net/group1_pbuh/frs_a.mp4", "bi_course_tafsir_short", "الصلاة على النبي", "فارس عباد", "فيديو MP4", "tech", "https://www.mp3quran.net/uploads/videos/md/frs-a.jpeg"),
+        realVid("v_ayyub_pbuh", "تلاوة المسجد النبوي — محمد أيوب", "فيديو خاشع بصوت الشيخ محمد أيوب رحمه الله.", "https://upload.mp3quran.net/group1_pbuh/ayyub.mp4", "bi_course_waqf", "الصلاة على النبي", "محمد أيوب", "فيديو MP4", "hall", "https://www.mp3quran.net/uploads/videos/md/ayyub.jpeg"),
+        // تدبر القرآن الكريم — فيديوهات MP4 حقيقية
+        realVid("tad_fatiha_87", "تدبر سورة الفاتحة: اهدنا الصراط المستقيم", "وقفة تدبر مرئية مع أعظم دعاء في سورة الفاتحة — عبد الله العبيد.", "https://upload.mp3quran.net/tadabbor/87%D8%A7%D9%87%D8%AF%D9%86%D8%A7_%D8%A7%D9%84%D8%B5%D8%B1%D8%A7%D8%B7_%D8%A7%D9%84%D9%85%D8%B3%D8%AA%D9%82%D9%8A%D9%85_-_%D8%B9%D8%A8%D8%AF%D8%A7%D9%84%D9%84%D9%87_%D8%A7%D9%84%D8%B9%D8%A8%D9%8A%D8%AF.mp4", "bi_course_tafsir_short", "تدبر القرآن", "عبد الله العبيد", "تدبر MP4", "hero", "https://server18.mp3quran.net/tadabor/image/87-video.jpg"),
+        realVid("tad_baqarah_01", "تدبر سورة البقرة: الذي جعل لكم الأرض فراشاً", "تأملات قرآنية مرئية من أولى صفحات سورة البقرة.", "https://upload.mp3quran.net/tadabbor/01%D8%A7%D9%84%D8%B0%D9%8A_%D8%AC%D8%B9%D9%84_%D9%84%D9%83%D9%85_%D8%A7%D9%84%D8%A3%D8%B1%D8%B6_%D9%81%D8%B1%D8%A7%D8%B4%D8%A7_-_%D8%AC%D9%85%D8%B9%D8%A7%D9%86_%D8%A8%D8%A7_%D8%B9%D8%A7%D9%85%D8%B1.mp4", "bi_course_baqarah", "تدبر القرآن", "جمعان باعامر", "تدبر MP4", "math", "https://server18.mp3quran.net/tadabor/image/01-video.jpg"),
+        realVid("tad_imran_24", "تدبر آل عمران: وليمحص الله الذين آمنوا", "مقطع تدبر مرئي بصوت الشيخ خالد الجليل.", "https://upload.mp3quran.net/tadabbor/24%D9%88%D9%84%D9%8A%D9%85%D8%AD%D8%B5_%D8%A7%D9%84%D9%84%D9%87_%D8%A7%D9%84%D8%B0%D9%8A%D9%86_%D8%A2%D9%85%D9%86%D9%88%D8%A7_%D8%AE%D8%A7%D9%84%D8%AF_%D8%A7%D9%84%D8%AC%D9%84%D9%8A%D9%84.mp4", "bi_course_tafsir_short", "تدبر القرآن", "خالد الجليل", "تدبر MP4", "science", "https://server18.mp3quran.net/tadabor/image/24-video.jpg"),
+        realVid("tad_anam_32", "تدبر الأنعام: إن يشأ يذهبكم ويستخلف من بعدكم", "تأملات خاشعة مرئية بصوت الشيخ إدريس أبكر.", "https://upload.mp3quran.net/tadabbor/32%D8%A5%D9%86_%D9%8A%D8%B4%D8%A3_%D9%8A%D8%B0%D9%87%D8%A8%D9%83%D9%85_%D9%88%D9%8A%D8%B3%D8%AA%D8%AE%D9%84%D9%81_%D9%85%D9%86_%D8%A8%D8%B9%D8%AF%D9%83%D9%85_-_%D8%A5%D8%AF%D8%B1%D9%8A%D8%B3_%D8%A3%D8%A8%D9%83%D8%B1.mp4", "bi_course_stories", "تدبر القرآن", "إدريس أبكر", "تدبر MP4", "hero", "https://server18.mp3quran.net/tadabor/image/32-video.jpg"),
+        realVid("tad_tawbah_95", "تدبر التوبة: وعلى الثلاثة الذين خُلِّفوا", "درس مؤثر في صدق التوبة والفرج بعد الضيق.", "https://upload.mp3quran.net/tadabbor/95%D9%88%D8%B9%D9%84%D9%89_%D8%A7%D9%84%D8%AB%D9%84%D8%A7%D8%AB%D8%A9_%D8%A7%D9%84%D8%B0%D9%8A%D9%86_%D8%AE%D9%84%D9%81%D9%88%D8%A7_-_%D8%A5%D8%A8%D8%B1%D8%A7%D9%87%D9%8A%D9%85_%D9%85%D8%AF%D9%87%D8%B4.mp4", "bi_course_stories", "تدبر القرآن", "إبراهيم مدهش", "تدبر MP4", "math", "https://server18.mp3quran.net/tadabor/image/95-video.jpg"),
+        realVid("tad_yunus_09", "تدبر يونس: إنما بغيكم على أنفسكم", "وقفة مع سنة الله في العدل والظلم في سورة يونس.", "https://upload.mp3quran.net/tadabbor/09%D8%A5%D9%86%D9%85%D8%A7_%D8%A8%D8%BA%D9%8A%D9%83%D9%85_%D8%B9%D9%84%D9%89_%D8%A3%D9%86%D9%81%D8%B3%D9%83%D9%85_-_%D9%85%D8%B5%D8%B7%D9%81%D9%89_%D9%82%D8%AF%D8%B3%D9%8A.mp4", "bi_course_stories", "تدبر القرآن", "مصطفى قدسي", "تدبر MP4", "science", "https://server18.mp3quran.net/tadabor/image/09-video.jpg"),
+        realVid("tad_hud_02", "تدبر هود: وأما الذين سعدوا ففي الجنة", "بشرى إيمانية مرئية بصوت الشيخ عبد الله الخلف.", "https://upload.mp3quran.net/tadabbor/02%D9%88%D8%A3%D9%85%D8%A7_%D8%A7%D9%84%D8%B0%D9%8A%D9%86_%D8%B3%D8%B9%D8%AF%D9%88%D8%A7_-_%D8%B9%D8%A8%D8%AF%D8%A7%D9%84%D9%84%D9%87_%D8%A7%D9%84%D8%AE%D9%84%D9%81.mp4", "bi_course_stories", "تدبر القرآن", "عبد الله الخلف", "تدبر MP4", "hall", "https://server18.mp3quran.net/tadabor/image/02-video.jpg"),
+        realVid("tad_ibrahim_42", "تدبر إبراهيم: فقال الضعفاء للذين استكبروا", "مشهد مؤثر من آيات سورة إبراهيم — ناصر العصفور.", "https://upload.mp3quran.net/tadabbor/42%D9%81%D9%82%D8%A7%D9%84_%D8%A7%D9%84%D8%B6%D8%B9%D9%81%D8%A7%D8%A1_%D9%84%D9%84%D8%B0%D9%8A%D9%86_%D8%A7%D8%B3%D8%AA%D9%83%D8%A8%D8%B1%D9%88%D8%A7_-_%D9%86%D8%A7%D8%B5%D8%B1_%D8%A7%D9%84%D8%B9%D8%B5%D9%81%D9%88%D8%B1.mp4", "bi_course_stories", "تدبر القرآن", "ناصر العصفور", "تدبر MP4", "tech", "https://server18.mp3quran.net/tadabor/image/42-video.jpg")
+    )
+
     private fun rec(
         id: String,
         title: String,
@@ -73,14 +165,14 @@ object BuiltInQuranContent {
         courseTitle = courseTitle,
         teacherName = teacherName,
         durationText = duration,
-        imageKey = imageKey
+        imageKey = imageKey,
+        mediaKind = "audio"
     )
 
     /**
      * 45 verified direct HTTPS MP3 recitations from cdn.islamic.network across ALL 11 famous reciters.
      */
-    val videos: List<VideoLesson> = listOf(
-        // السبع الطوال وسور العناية اليومية
+    val audioRecitations: List<VideoLesson> = listOf(
         rec("bi_vid_fatiha_afasy", "سورة الفاتحة — العفاسي", "تلاوة خاشعة كاملة لسورة الفاتحة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/1.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "مشاري العفاسي", "01:02", "hero"),
         rec("bi_vid_fatiha_minshawi", "سورة الفاتحة — المنشاوي", "تلاوة مؤثرة خاشعة لأم الكتاب.", "https://cdn.islamic.network/quran/audio-surah/128/ar.minshawi/1.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "محمد المنشاوي", "00:55", "math"),
         rec("bi_vid_fatiha_sudais", "سورة الفاتحة — السديس", "تلاوة من الحرم المكي الشريف.", "https://cdn.islamic.network/quran/audio-surah/128/ar.abdurrahmaansudais/1.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "عبد الرحمن السديس", "00:46", "hall"),
@@ -120,7 +212,6 @@ object BuiltInQuranContent {
         rec("bi_vid_mulk_afasy", "سورة الملك — العفاسي", "وردك الليلي قبل النوم بصوت العفاسي.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/67.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "مشاري العفاسي", "07:20", "hero"),
         rec("bi_vid_muzzammil_sudais", "سورة المزمل — السديس", "آيات قيام الليل وترتيل القرآن.", "https://cdn.islamic.network/quran/audio-surah/128/ar.abdurrahmaansudais/73.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "عبد الرحمن السديس", "04:12", "hall"),
         rec("bi_vid_insan_shaatree", "سورة الإنسان — الشاطري", "تلاوة رقيقة لجزاء الأبرار في الجنة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.shaatree/76.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "أبو بكر الشاطري", "06:15", "science"),
-        // جزء عمّ وقصار السور
         rec("bi_vid_naba_hudhaify", "سورة النبأ — علي الحذيفي", "مفتتح جزء عمّ بصوت إمام المسجد النبوي.", "https://cdn.islamic.network/quran/audio-surah/128/ar.hudhaify/78.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "علي الحذيفي", "05:12", "hall"),
         rec("bi_vid_ala_alafasy", "سورة الأعلى — العفاسي", "سورة التسبيح والذكر بتلاوة عذبة.", "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/87.mp3", "bi_course_juz_amma", "حفظ جزء عمّ وتبارك", "مشاري العفاسي", "01:48", "hero"),
         rec("bi_vid_duha_minshawi", "سورة الضحى — المنشاوي", "رسالة طمأنينة ورحمة للقلب الحزين.", "https://cdn.islamic.network/quran/audio-surah/128/ar.minshawi/93.mp3", "bi_course_tafsir_short", "تفسير قصار السور", "محمد المنشاوي", "01:15", "math"),
