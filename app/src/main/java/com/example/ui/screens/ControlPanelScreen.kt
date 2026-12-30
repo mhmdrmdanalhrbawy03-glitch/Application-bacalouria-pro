@@ -773,12 +773,12 @@ fun ControlPanelScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "إصدار التطبيق المثبت: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                    text = "إصدار التطبيق المثبت: ${BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "الأحدث: v${cfg?.latestVersionName ?: "1.0"} (Build ${cfg?.latestVersionCode ?: 1}) • الإجباري: ${cfg?.minRequiredVersionCode ?: 1}",
+                                    text = "أحدث إصدار متاح: ${cfg?.latestVersionName ?: BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -805,14 +805,14 @@ fun ControlPanelScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f).testTag("check_github_updates_button")
                             ) {
-                                Text("فحص GitHub")
+                                Text("التحقق من التحديثات")
                             }
                             OutlinedButton(
                                 onClick = onPreviewMandatoryUpdate,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f).testTag("preview_mandatory_update_button")
                             ) {
-                                Text("معاينة القفل")
+                                Text("معاينة الشاشة")
                             }
                         }
                         Button(
@@ -821,7 +821,7 @@ fun ControlPanelScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("تعديل الإعدادات ومستودع GitHub")
+                            Text("إعدادات التحديث التلقائي")
                         }
                     }
                 }

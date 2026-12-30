@@ -1243,7 +1243,7 @@ fun AppUpdateEditorSheet(
         onDismiss = onDismiss
     ) {
         Text(
-            text = "الإصدار الحالي لهذا البناء: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+            text = "الإصدار الحالي للتطبيق: ${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.secondary,
             fontWeight = FontWeight.Bold
@@ -1289,7 +1289,7 @@ fun AppUpdateEditorSheet(
         OutlinedTextField(
             value = apkUrl,
             onValueChange = { apkUrl = it },
-            label = { Text("رابط تنزيل APK المباشر (GitHub Release HTTPS)") },
+            label = { Text("رابط تنزيل التحديث المباشر") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             shape = RoundedCornerShape(12.dp),
@@ -1315,7 +1315,7 @@ fun AppUpdateEditorSheet(
         OutlinedTextField(
             value = githubRepo,
             onValueChange = { githubRepo = it },
-            label = { Text("مستودع GitHub (مثال: username/repo) للتحديث التلقائي") },
+            label = { Text("مصدر التحديثات التلقائية (اختياري)") },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
@@ -1326,9 +1326,9 @@ fun AppUpdateEditorSheet(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("فحص GitHub Releases تلقائياً", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text("فحص التحديثات الجديدة تلقائياً", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "بمجرد نجاح بناء جديد على GitHub يظهر زر تنزيل التحديث الإجباري تلقائياً بدون تدخل",
+                    "بمجرد توفر إصدار جديد تظهر شاشة التحديث لجميع المستخدمين تلقائياً",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -101,12 +101,12 @@ object GitHubAutoUpdateChecker {
                     val code = latestResult.second
                     return@withContext GitHubUpdateCheckResult.Error(
                         when (code) {
-                            403 -> "تم تجاوز حد طلبات GitHub مؤقتاً. أعد المحاولة بعد قليل."
-                            else -> "تعذّر التحقق من تحديثات GitHub (رمز $code)."
+                            403 -> "خدمة التحقق من التحديثات مزدحمة مؤقتاً. أعد المحاولة بعد قليل."
+                            else -> "تعذّر التحقق من وجود تحديثات حالياً. تأكد من اتصالك بالإنترنت."
                         }
                     )
                 }
-            } ?: return@withContext GitHubUpdateCheckResult.Error("لا يوجد إصدار منشور على GitHub حتى الآن ($repo).")
+            } ?: return@withContext GitHubUpdateCheckResult.Error("لا يوجد إصدار أحدث متاح في الوقت الحالي.")
 
             if (releaseJson.optBoolean("draft", false)) {
                 return@withContext GitHubUpdateCheckResult.UpToDate(repo, "")
@@ -202,7 +202,7 @@ object GitHubAutoUpdateChecker {
             )
         } catch (e: Exception) {
             GitHubUpdateCheckResult.Error(
-                e.localizedMessage ?: "تعذّر الاتصال بخادم GitHub للتحقق من التحديثات."
+                "تعذّر الاتصال بخادم التحديثات. تحقق من اتصالك بالإنترنت وأعد المحاولة."
             )
         }
     }

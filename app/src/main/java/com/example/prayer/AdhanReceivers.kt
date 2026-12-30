@@ -104,12 +104,11 @@ object AdhanNotifier {
         AdhanAlarmScheduler.ensureChannels(context)
         val voice = settings.voiceFor(prayer)
 
-        val openIntent = PendingIntent.getActivity(
+        val fullScreenIntent = AdhanFullScreenActivity.createIntent(context, prayer, voice.id)
+        val fullScreenPendingIntent = PendingIntent.getActivity(
             context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
+            510,
+            fullScreenIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -129,13 +128,16 @@ object AdhanNotifier {
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText("$body\nالله أكبر، الله أكبر • حيّ على الصلاة، حيّ على الفلاح."))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setSilent(playRealAdhan) // Avoid overlapping default beep over the real Sheikh Adhan MP3!
                 .setAutoCancel(true)
+                .setOngoing(playRealAdhan)
+                .setFullScreenIntent(fullScreenPendingIntent, true)
                 .setDeleteIntent(stopIntent)
                 .addAction(android.R.drawable.ic_media_pause, "إيقاف الأذان", stopIntent)
-                .setContentIntent(openIntent)
+                .setContentIntent(fullScreenPendingIntent)
                 .build()
 
             context.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ADHAN_ID, notif)
@@ -245,8 +247,17 @@ object AdhanNotifier {
         }
     }
 
+    fun openFullScreenAdhan(context: Context, prayer: PrayerType) {
+        val settings = PrayerPrefs.load(context)
+        val voice = settings.voiceFor(prayer)
+        runCatching {
+            context.startActivity(AdhanFullScreenActivity.createIntent(context, prayer, voice.id))
+        }
+    }
+
     fun triggerTestAdhan(context: Context, nextPrayer: PrayerType) {
         postAdhanNotification(context, nextPrayer, playRealAdhan = true)
+        openFullScreenAdhan(context, nextPrayer)
     }
 
     fun triggerTestDhikr(context: Context) {

@@ -380,13 +380,13 @@ private fun AcademyMainContent(
 
     val gitHubStatusLabel = when (val gh = gitHubCheckState) {
         GitHubUpdateCheckResult.Idle -> ""
-        GitHubUpdateCheckResult.Checking -> "جاري التحقق تلقائياً من آخر إصدار على GitHub..."
+        GitHubUpdateCheckResult.Checking -> "جاري التحقق من وجود تحديثات جديدة..."
         GitHubUpdateCheckResult.NotConfigured ->
-            "اربط مستودع GitHub مرة واحدة (username/repo) أو ابنِ التطبيق عبر GitHub Actions ليتم الفحص التلقائي."
+            "التطبيق جاهز لاستقبال التحديثات التلقائية."
         is GitHubUpdateCheckResult.UpToDate ->
-            "التطبيق محدّث على آخر إصدار من GitHub (${gh.latestTag.ifBlank { gh.repo }})"
+            "تطبيقك محدّث على آخر إصدار متاح."
         is GitHubUpdateCheckResult.UpdateAvailable ->
-            "تم رصد إصدار أحدث على GitHub: ${gh.tagName}"
+            "يتوفر إصدار أحدث وجاهز للتثبيت الآن."
         is GitHubUpdateCheckResult.Error -> gh.message
     }
 
@@ -447,7 +447,7 @@ private fun AcademyMainContent(
                 minRequiredVersionCode = BuildConfig.VERSION_CODE.toLong() + 1L,
                 latestVersionName = "2.0.0",
                 title = "تحديث إجباري جديد",
-                releaseNotes = "تحديث تلقائي من GitHub Actions + مساعد ذكاء اصطناعي متكامل داخل التطبيق.",
+                releaseNotes = "تحسينات شاملة في تلاوة المصحف والأذان والأذكار مع المساعد الذكي.",
                 mandatory = true
             ),
             isPreview = true,
@@ -751,7 +751,7 @@ private fun AcademyMainContent(
                                         onCheckGitHubNow = {
                                             recheckTrigger++
                                             scope.launch {
-                                                snackbarHostState.showSnackbar("جاري التحقق من GitHub Releases...")
+                                                snackbarHostState.showSnackbar("جاري التحقق من توفر تحديث جديد...")
                                             }
                                         },
                                         onCopyMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },

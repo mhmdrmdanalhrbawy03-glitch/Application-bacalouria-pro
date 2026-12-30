@@ -604,7 +604,7 @@ fun PrayerAndAdhanScreen(
                                         onFeedback("تم إيقاف الأذان.")
                                     } else {
                                         AdhanNotifier.triggerTestAdhan(context, nextPrayer.type)
-                                        onFeedback("جاري تشغيل أذان ${settings.voiceFor(nextPrayer.type).nameAr}...")
+                                        onFeedback("جاري عرض شاشة الأذان الكاملة...")
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(
@@ -619,7 +619,10 @@ fun PrayerAndAdhanScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isTestPlaying) "إيقاف الأذان" else "سماع الأذان الآن", fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (isTestPlaying) "إيقاف الأذان" else "تجربة شاشة الأذان الكاملة",
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }

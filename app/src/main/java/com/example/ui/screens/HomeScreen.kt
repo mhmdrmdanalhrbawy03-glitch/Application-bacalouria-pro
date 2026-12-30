@@ -34,11 +34,13 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +80,9 @@ import com.example.data.GalleryPhoto
 import com.example.data.InteractiveExam
 import com.example.data.Teacher
 import com.example.data.VideoLesson
+import com.example.prayer.AdhanAudioManager
+import com.example.prayer.AdhanNotifier
+import com.example.prayer.AdhanVoices
 import com.example.prayer.PrayerPrefs
 import com.example.prayer.PrayerTimesCalculator
 import com.example.prayer.PrayerType
@@ -182,6 +188,7 @@ fun HomeScreen(
     val liveChannels = remember(videos) {
         videos.filter { it.mediaKind == "live" }.ifEmpty { BuiltInQuranContent.liveChannels }
     }
+    val playingAdhanVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
 
     LazyColumn(
         modifier = Modifier
@@ -190,6 +197,63 @@ fun HomeScreen(
         contentPadding = PaddingValues(bottom = 88.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Live Now-Playing Adhan Banner on Home Screen
+        val activeAdhanId = playingAdhanVoiceId
+        if (activeAdhanId != null) {
+            item {
+                val activeVoice = remember(activeAdhanId) { AdhanVoices.byId(activeAdhanId) }
+                Surface(
+                    onClick = { AdhanNotifier.openFullScreenAdhan(context, nextPrayerInfo.type) },
+                    color = Amber500,
+                    modifier = Modifier.fillMaxWidth().testTag("home_live_adhan_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mosque,
+                            contentDescription = "الأذان يعمل الآن",
+                            tint = Sapphire900,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "يُرفع الأذان الآن • اضغط لفتح الشاشة الكاملة",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Sapphire900
+                            )
+                            Text(
+                                text = "${activeVoice.nameAr} — ${activeVoice.mosqueOrCountryAr}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Sapphire900.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            onClick = { AdhanAudioManager.stop() },
+                            shape = RoundedCornerShape(50),
+                            color = Sapphire900
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Stop, contentDescription = "إيقاف الأذان", tint = Amber500, modifier = Modifier.size(16.dp))
+                                Text("إيقاف", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Flagship Royal Emerald Hero Header with Hijri Date, Next Prayer & 5-Prayer Strip
         item {
             Surface(
@@ -787,7 +851,7 @@ fun HomeScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(video.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        text = "${video.teacherName.ifBlank { "تلاوة" }} • ${video.durationText.ifBlank { "MP4" }}",
+                                        text = "${video.teacherName.ifBlank { "تلاوة" }} • ${video.durationText.ifBlank { "تلاوة مرئية" }}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Teal600,
                                         maxLines = 1,

@@ -98,7 +98,7 @@ object LiveQuranMediaService {
                         courseId = "mp3q_type_$vType",
                         courseTitle = category,
                         teacherName = reciterName,
-                        durationText = "فيديو MP4",
+                        durationText = "فيديو مرئي",
                         imageKey = if (vType == 3) "hero" else if (vType == 4) "hall" else "science",
                         thumbnailUrl = thumbUrl,
                         mediaKind = "video"
@@ -133,7 +133,7 @@ object LiveQuranMediaService {
                         courseId = "mp3q_tadabor",
                         courseTitle = "تدبر القرآن",
                         teacherName = reciter,
-                        durationText = "تدبر MP4",
+                        durationText = "تأمل قرآني",
                         imageKey = "math",
                         thumbnailUrl = thumbUrl,
                         mediaKind = "video"

@@ -643,18 +643,17 @@ class AiAssistantViewModel : ViewModel() {
     private fun friendlyAiError(e: Exception): String {
         val raw = e.localizedMessage.orEmpty().ifBlank { e.message.orEmpty() }
         val lower = raw.lowercase()
-        val detail = if (raw.isNotBlank()) "\n\n(تفاصيل: ${raw.take(140)})" else ""
         return when {
             "app check" in lower || "appcheck" in lower || "attestation" in lower || "403" in lower ->
-                "تعذّر التحقق الأمني من التطبيق (App Check / 403). تأكد من تحديث التطبيق لأحدث إصدار من المنصة وتوصيل الإنترنت.$detail"
+                "تعذّر التحقق من صلاحية الاتصال بالمساعد حالياً. يُرجى التأكد من اتصالك بالإنترنت وتحديث التطبيق ثم إعادة المحاولة."
             "quota" in lower || "429" in lower || "rate limit" in lower ->
-                "وصلنا لحد الطلبات المؤقت للذكاء الاصطناعي. انتظر لحظة ثم اضغط «إعادة المحاولة»."
+                "وصلنا لحد الطلبات المؤقت للمساعد الذكي. انتظر لحظة ثم اضغط «إعادة المحاولة»."
             "network" in lower || "unable to resolve host" in lower || "timeout" in lower || "failed to connect" in lower ->
-                "تعذّر الوصول لخادم الذكاء الاصطناعي. تحقق من اتصال الإنترنت وأعد المحاولة."
+                "تعذّر الاتصال بخدمة المساعد الذكي. تحقق من اتصال الإنترنت وأعد المحاولة."
             "safety" in lower || "blocked" in lower ->
-                "تم حجب الرد بواسطة مرشح الأمان. حاول إعادة صياغة السؤال بشكل أوضح."
+                "تم حجب الرد حفاظاً على جودة المحتوى. حاول إعادة صياغة السؤال بشكل أوضح."
             else ->
-                "حدث خطأ أثناء الاتصال بالمساعد الذكي.$detail"
+                "حدث خطأ مؤقت أثناء الاتصال بالمساعد الذكي. يُرجى المحاولة مرة أخرى."
         }
     }
 

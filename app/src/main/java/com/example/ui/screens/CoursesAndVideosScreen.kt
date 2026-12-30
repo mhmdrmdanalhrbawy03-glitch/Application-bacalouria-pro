@@ -426,7 +426,7 @@ fun CoursesAndVideosScreen(
                             selectedReciterFilter = "الكل"
                         },
                         leadingIcon = { Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("فيديو MP4 ($mp4Count)") },
+                        label = { Text("مرئيات ودروس ($mp4Count)") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Sapphire800,
                             selectedLabelColor = Amber500,

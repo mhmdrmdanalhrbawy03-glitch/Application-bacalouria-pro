@@ -127,7 +127,7 @@ fun MandatoryUpdateScreen(
         val url = config.apkUrl.trim()
         if (url.isBlank() || !url.startsWith("https://")) {
             downloadState = DownloadState.Failed(
-                "لم يتم تعيين رابط تحميل مباشر آمن (HTTPS APK) لهذا التحديث بعد. أضف رابط ملف الـ APK من GitHub Releases في لوحة الإدارة."
+                "التحديث غير جاهز للتنزيل في هذه اللحظة. يُرجى المحاولة مرة أخرى بعد قليل."
             )
         } else {
             scope.launch {
@@ -195,9 +195,9 @@ fun MandatoryUpdateScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = when {
-                            isPreview -> "معاينة شاشة التحديث الإجباري"
-                            isGitHubAutoUpdate -> "تحديث جديد من GitHub • إجباري"
-                            else -> "تحديث إجباري • لا يمكن المتابعة بدونه"
+                            isPreview -> "معاينة شاشة التحديث"
+                            isGitHubAutoUpdate -> "يتوفر تحديث جديد للتطبيق"
+                            else -> "تحديث مهم • يُرجى التحديث للمتابعة"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFFFECACA),
@@ -280,7 +280,7 @@ fun MandatoryUpdateScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("إصدارك الحالي", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f))
                         Text(
-                            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            text = BuildConfig.VERSION_NAME,
                             style = MaterialTheme.typography.titleMedium,
                             color = Color(0xFFFCA5A5),
                             fontWeight = FontWeight.Bold
@@ -288,9 +288,9 @@ fun MandatoryUpdateScreen(
                     }
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = Amber500)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("الإصدار المطلوب", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f))
+                        Text("الإصدار الجديد", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f))
                         Text(
-                            text = "v${config.latestVersionName} (${config.latestVersionCode})",
+                            text = config.latestVersionName,
                             style = MaterialTheme.typography.titleMedium,
                             color = SuccessGreen,
                             fontWeight = FontWeight.Bold
@@ -500,7 +500,7 @@ fun MandatoryUpdateScreen(
                 if (onRecheck != null) {
                     TextButton(onClick = onRecheck) {
                         Text(
-                            text = "إعادة التحقق من GitHub",
+                            text = "إعادة التحقق من التحديث",
                             style = MaterialTheme.typography.labelMedium,
                             color = Teal500
                         )

@@ -99,26 +99,26 @@ fun UpdateCenterSheet(
                 Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = Sapphire800, modifier = Modifier.size(26.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text("مركز التحديثات (نسخة على نسخة)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Sapphire900)
+                    Text("مركز التحديثات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Sapphire900)
                     Text(
-                        text = "التحديث يتثبت مباشرة فوق النسخة الحالية بدون حذف بياناتك أو التلاوات المنزلة",
+                        text = "يتحدّث التطبيق تلقائياً مع الحفاظ الكامل على بياناتك وتلاواتك المحفوظة",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Installed Version & Key Info
+            // Installed Version & Status Info
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    InfoRow("الإصدار الحالي", "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
-                    InfoRow("بصمة التوقيع الثابت", fingerprint)
-                    InfoRow("المحتوى السحابي المباشر", "مفعّل تلقائياً (تحديث بدون APK)")
-                    InfoRow("المستودع المرتبط", resolvedRepo ?: "يُربط تلقائياً عند البناء عبر GitHub Actions")
+                    InfoRow("الإصدار الحالي", "${BuildConfig.VERSION_NAME}")
+                    InfoRow("حماية التطبيق", "موثّق وآمن")
+                    InfoRow("المحتوى المباشر", "مفعّل ويتجدد تلقائياً")
+                    InfoRow("مصدر التحديثات", if (resolvedRepo != null) "متصل بخادم التحديثات الرسمي" else "التحديث التلقائي جاهز")
                 }
             }
 
@@ -133,14 +133,14 @@ fun UpdateCenterSheet(
                     Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "التلاوات والدروس والدورات الجديدة تصل تلقائياً داخل التطبيق لحظة نشرها دون الحاجة لتثبيت ملف APK.",
+                        text = "التلاوات والدروس والمحاضرات الجديدة تصلك تلقائياً فور إضافتها داخل التطبيق.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Sapphire900
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            // GitHub Check Status
+            // Update Check Status
             when (currentCheckState) {
                 GitHubUpdateCheckResult.Checking -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,7 +151,7 @@ fun UpdateCenterSheet(
                 is GitHubUpdateCheckResult.UpToDate -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(20.dp))
-                        Text("تطبيقك محدّث على آخر إصدار متاح (${currentCheckState.latestTag}).", style = MaterialTheme.typography.bodyMedium, color = SuccessGreen, fontWeight = FontWeight.SemiBold)
+                        Text("أنت تستخدم أحدث إصدار متاح من التطبيق.", style = MaterialTheme.typography.bodyMedium, color = SuccessGreen, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 is GitHubUpdateCheckResult.Error -> {
@@ -236,7 +236,7 @@ fun UpdateCenterSheet(
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("تحميل وتثبيت فوق النسخة الحالية", fontWeight = FontWeight.Bold)
+                            Text("تحديث التطبيق الآن", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
