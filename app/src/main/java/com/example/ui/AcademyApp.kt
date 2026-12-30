@@ -127,6 +127,8 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import com.example.data.BuiltInQuranContent
 import com.example.data.LiveQuranMediaService
 import com.example.ui.components.UpdateCenterSheet
+import com.example.ui.screens.IslamicLibraryScreen
+import com.example.ui.screens.IslamicToolsScreen
 import com.example.ui.screens.PrayerAndAdhanScreen
 import com.example.ui.screens.QiblaCompassScreen
 import com.example.ui.theme.Amber500
@@ -150,7 +152,7 @@ private val studentDestinations = listOf(
     NavDestination(6, "المصحف", Icons.AutoMirrored.Rounded.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
     NavDestination(8, "الأذان", Icons.Rounded.NotificationsActive, Icons.Outlined.NotificationsActive),
     NavDestination(7, "الأذكار", Icons.Rounded.Spa, Icons.Outlined.Spa),
-    NavDestination(1, "الدروس", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories)
+    NavDestination(10, "المكتبة", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories)
 )
 
 private val staffDestinations = listOf(
@@ -418,6 +420,10 @@ private fun AcademyMainContent(
     var currentTab by remember { mutableIntStateOf(0) }
     var previousTabBeforeAi by remember { mutableIntStateOf(0) }
     var previousTabBeforeQibla by remember { mutableIntStateOf(0) }
+    var libraryInitialTab by remember { mutableIntStateOf(0) }
+    var toolsInitialTab by remember { mutableIntStateOf(0) }
+    var previousTabBeforeLibrary by remember { mutableIntStateOf(0) }
+    var previousTabBeforeTools by remember { mutableIntStateOf(0) }
     var coursesInitialSubTab by remember { mutableIntStateOf(0) }
     var initialQuranSurah by remember { mutableStateOf<Int?>(null) }
 
@@ -626,6 +632,16 @@ private fun AcademyMainContent(
                                     onOpenLessons = {
                                         coursesInitialSubTab = 3
                                         currentTab = 1
+                                    },
+                                    onOpenLibraryTab = { idx ->
+                                        if (currentTab != 10) previousTabBeforeLibrary = currentTab
+                                        libraryInitialTab = idx
+                                        currentTab = 10
+                                    },
+                                    onOpenToolsTab = { idx ->
+                                        if (currentTab != 11) previousTabBeforeTools = currentTab
+                                        toolsInitialTab = idx
+                                        currentTab = 11
                                     }
                                 )
 
@@ -809,6 +825,27 @@ private fun AcademyMainContent(
                                 9 -> QiblaCompassScreen(
                                     onBack = { currentTab = previousTabBeforeQibla.takeIf { it != 9 } ?: 0 },
                                     onOpenCityPicker = { currentTab = 8 }
+                                )
+
+                                10 -> IslamicLibraryScreen(
+                                    initialTab = libraryInitialTab,
+                                    onBack = { currentTab = previousTabBeforeLibrary.takeIf { it != 10 } ?: 0 },
+                                    onAskAi = { prompt ->
+                                        if (currentTab != 5) previousTabBeforeAi = currentTab
+                                        currentTab = 5
+                                        aiViewModel.sendMessage(prompt, null)
+                                    },
+                                    onFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
+                                )
+
+                                11 -> IslamicToolsScreen(
+                                    initialTab = toolsInitialTab,
+                                    onBack = { currentTab = previousTabBeforeTools.takeIf { it != 11 } ?: 0 },
+                                    onFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
                                 )
                             }
                         }
