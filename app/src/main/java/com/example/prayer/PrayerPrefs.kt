@@ -19,7 +19,9 @@ data class PrayerSettings(
     val adhkarIntervalMinutes: Int = 60,
     val speakAdhkarVoice: Boolean = false,
     val morningAdhkarEnabled: Boolean = true,
-    val eveningAdhkarEnabled: Boolean = true
+    val eveningAdhkarEnabled: Boolean = true,
+    val sleepAdhkarEnabled: Boolean = true,
+    val salawatReminderEnabled: Boolean = true
 ) {
     val activeCity: IslamicCity get() = IslamicCities.byId(cityId)
 
@@ -52,6 +54,8 @@ object PrayerPrefs {
     private const val K_SPEAK_ADHKAR = "speak_adhkar_voice"
     private const val K_MORNING_ADHKAR = "morning_adhkar_enabled"
     private const val K_EVENING_ADHKAR = "evening_adhkar_enabled"
+    private const val K_SLEEP_ADHKAR = "sleep_adhkar_enabled"
+    private const val K_SALAWAT_REMINDER = "salawat_reminder_enabled"
     private const val K_DHIKR_CURSOR = "dhikr_cursor"
 
     val supportedIntervals = listOf(15, 30, 60, 120, 240)
@@ -77,7 +81,9 @@ object PrayerPrefs {
             adhkarIntervalMinutes = sp.getInt(K_ADHKAR_INTERVAL, 60).takeIf { it in supportedIntervals } ?: 60,
             speakAdhkarVoice = sp.getBoolean(K_SPEAK_ADHKAR, false),
             morningAdhkarEnabled = sp.getBoolean(K_MORNING_ADHKAR, true),
-            eveningAdhkarEnabled = sp.getBoolean(K_EVENING_ADHKAR, true)
+            eveningAdhkarEnabled = sp.getBoolean(K_EVENING_ADHKAR, true),
+            sleepAdhkarEnabled = sp.getBoolean(K_SLEEP_ADHKAR, true),
+            salawatReminderEnabled = sp.getBoolean(K_SALAWAT_REMINDER, true)
         )
     }
 
@@ -97,6 +103,8 @@ object PrayerPrefs {
             .putBoolean(K_SPEAK_ADHKAR, settings.speakAdhkarVoice)
             .putBoolean(K_MORNING_ADHKAR, settings.morningAdhkarEnabled)
             .putBoolean(K_EVENING_ADHKAR, settings.eveningAdhkarEnabled)
+            .putBoolean(K_SLEEP_ADHKAR, settings.sleepAdhkarEnabled)
+            .putBoolean(K_SALAWAT_REMINDER, settings.salawatReminderEnabled)
 
         settings.enabledPrayers.forEach { (type, on) ->
             ed.putBoolean("prayer_enabled_${type.key}", on)

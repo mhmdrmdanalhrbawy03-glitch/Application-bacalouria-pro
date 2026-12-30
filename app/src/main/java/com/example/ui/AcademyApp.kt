@@ -415,6 +415,7 @@ private fun AcademyMainContent(
     val aiSelectedMode by aiViewModel.selectedMode.collectAsStateWithLifecycle()
     val aiIsGenerating by aiViewModel.isGenerating.collectAsStateWithLifecycle()
     val aiStatusMessage by aiViewModel.statusMessage.collectAsStateWithLifecycle()
+    val aiConnectionState by aiViewModel.connectionState.collectAsStateWithLifecycle()
 
     LaunchedEffect(profile, courses, teachers, videos, materials, exams, userRole, displayName) {
         aiViewModel.updateAcademyContext(
@@ -820,6 +821,7 @@ private fun AcademyMainContent(
                                     selectedMode = aiSelectedMode,
                                     isGenerating = aiIsGenerating,
                                     statusMessage = aiStatusMessage,
+                                    connectionState = aiConnectionState,
                                     isStaff = isStaff,
                                     academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن",
                                     showBackButton = true,

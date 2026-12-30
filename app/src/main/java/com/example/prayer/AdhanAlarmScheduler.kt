@@ -16,12 +16,14 @@ object AdhanAlarmScheduler {
     const val CHANNEL_ADHKAR = "adhkar_reminder_channel"
 
     const val EXTRA_PRAYER_KEY = "extra_prayer_key"
-    const val EXTRA_DHIKR_KIND = "extra_dhikr_kind" // "periodic", "morning", "evening"
+    const val EXTRA_DHIKR_KIND = "extra_dhikr_kind" // "periodic", "morning", "evening", "sleep", "salawat"
 
     private const val REQ_NEXT_ADHAN = 4100
     private const val REQ_PERIODIC_ADHKAR = 4200
     private const val REQ_MORNING_ADHKAR = 4201
     private const val REQ_EVENING_ADHKAR = 4202
+    private const val REQ_SLEEP_ADHKAR = 4203
+    private const val REQ_SALAWAT_REMINDER = 4204
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -47,10 +49,11 @@ object AdhanAlarmScheduler {
         val adhkarChannel = NotificationChannel(
             CHANNEL_ADHKAR,
             "الأذكار والتذكير التلقائي",
-            NotificationManager.IMPORTANCE_DEFAULT
+            NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "تذكير دوري بأذكار الصباح والمساء والتسبيح"
+            description = "إشعارات أذكار الصباح والمساء والنوم والصلاة على النبي ﷺ والتسبيح الدوري"
             enableVibration(true)
+            setShowBadge(true)
         }
 
         nm.createNotificationChannel(adhanChannel)
@@ -66,8 +69,10 @@ object AdhanAlarmScheduler {
         val settings = PrayerPrefs.load(context)
         scheduleNextAdhan(context, settings)
         schedulePeriodicAdhkar(context, settings)
+        scheduleSalawatReminder(context, settings)
         scheduleDailyAdhkar(context, settings.morningAdhkarEnabled, REQ_MORNING_ADHKAR, 7, 0, "morning")
         scheduleDailyAdhkar(context, settings.eveningAdhkarEnabled, REQ_EVENING_ADHKAR, 17, 0, "evening")
+        scheduleDailyAdhkar(context, settings.sleepAdhkarEnabled, REQ_SLEEP_ADHKAR, 22, 0, "sleep")
     }
 
     fun scheduleNextAdhan(context: Context, settings: PrayerSettings = PrayerPrefs.load(context)) {
@@ -117,6 +122,17 @@ object AdhanAlarmScheduler {
         if (!settings.autoAdhkarEnabled) return
 
         val triggerAt = System.currentTimeMillis() + settings.adhkarIntervalMinutes * 60_000L
+        scheduleAlarmSafely(alarmManager, triggerAt, pi)
+    }
+
+    fun scheduleSalawatReminder(context: Context, settings: PrayerSettings = PrayerPrefs.load(context)) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        val pi = buildAdhkarPendingIntent(context, REQ_SALAWAT_REMINDER, "salawat", PendingIntent.FLAG_UPDATE_CURRENT)
+            ?: return
+        alarmManager.cancel(pi)
+        if (!settings.salawatReminderEnabled) return
+
+        val triggerAt = System.currentTimeMillis() + 180 * 60_000L // Every 3 hours
         scheduleAlarmSafely(alarmManager, triggerAt, pi)
     }
 

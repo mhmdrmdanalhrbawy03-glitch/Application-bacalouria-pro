@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,20 +33,28 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -57,41 +67,54 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.ui.components.AnimatedAdhanBell
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.runtime.collectAsState
-import com.example.prayer.AdhanAudioManager
-import com.example.prayer.AdhanVoices
-import com.example.ui.components.AdhanVoicePickerSheet
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
+import com.example.R
 import com.example.prayer.AdhanAlarmScheduler
+import com.example.prayer.AdhanAudioManager
 import com.example.prayer.AdhanNotifier
+import com.example.prayer.AdhanVoices
 import com.example.prayer.CalculationMethod
 import com.example.prayer.IslamicCities
 import com.example.prayer.PrayerPrefs
 import com.example.prayer.PrayerSettings
 import com.example.prayer.PrayerTimesCalculator
 import com.example.prayer.PrayerType
+import com.example.ui.components.AdhanVoicePickerSheet
+import com.example.ui.components.AnimatedAdhanBell
+import com.example.ui.components.AnimatedAudioBars
+import com.example.ui.components.AnimatedCrescentGlow
+import com.example.ui.components.FloatingGoldenStars
+import com.example.ui.components.HijriDateHelper
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
+import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.SuccessGreen
@@ -109,7 +132,7 @@ fun PrayerAndAdhanScreen(
 ) {
     val context = LocalContext.current
     var settings by remember { mutableStateOf(PrayerPrefs.load(context)) }
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var resumeTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showCitySheet by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var openFajrVoiceTab by remember { mutableStateOf(false) }
@@ -125,18 +148,12 @@ fun PrayerAndAdhanScreen(
                 hasNotifPermission = AdhanNotifier.hasNotificationPermission(context)
                 fullScreenReady = AdhanAlarmScheduler.canUseFullScreenIntent(context)
                 exactAlarmReady = AdhanAlarmScheduler.canScheduleExactAlarms(context)
+                resumeTick = System.currentTimeMillis()
                 AdhanAlarmScheduler.rescheduleAll(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(1000L)
-        }
     }
 
     fun updateSettings(updated: PrayerSettings) {
@@ -151,7 +168,7 @@ fun PrayerAndAdhanScreen(
         hasNotifPermission = granted
         if (granted) {
             AdhanAlarmScheduler.ensureChannelsAndSchedule(context)
-            onFeedback("تم تفعيل إشعارات الأذان والأذكار التلقائية.")
+            onFeedback("تم تفعيل إشعارات الأذان والأذكار التلقائية بنجاح.")
         } else {
             onFeedback("يرجى السماح بالإشعارات لتصلك تنبيهات الأذان والأذكار.")
         }
@@ -182,7 +199,7 @@ fun PrayerAndAdhanScreen(
         }
     }
 
-    val todayTimes = remember(nowMillis / 60_000L, settings.effectiveLat, settings.effectiveLng, settings.method) {
+    val todayTimes = remember(resumeTick / 60_000L, settings.effectiveLat, settings.effectiveLng, settings.method) {
         PrayerTimesCalculator.calculate(
             latitude = settings.effectiveLat,
             longitude = settings.effectiveLng,
@@ -190,9 +207,9 @@ fun PrayerAndAdhanScreen(
         )
     }
 
-    val nextPrayer = remember(nowMillis / 1_000L, settings.effectiveLat, settings.effectiveLng, settings.method) {
+    val nextPrayerStatic = remember(resumeTick / 60_000L, settings.effectiveLat, settings.effectiveLng, settings.method) {
         PrayerTimesCalculator.nextObligatoryPrayer(
-            nowMillis = nowMillis,
+            nowMillis = resumeTick,
             latitude = settings.effectiveLat,
             longitude = settings.effectiveLng,
             method = settings.method
@@ -200,6 +217,8 @@ fun PrayerAndAdhanScreen(
     }
 
     val timeFmt = remember { SimpleDateFormat("hh:mm a", Locale.forLanguageTag("ar")) }
+    val hijriDate = remember(resumeTick / 60_000L) { HijriDateHelper.formatTodayHijri(resumeTick) }
+    val gregorianDate = remember(resumeTick / 60_000L) { HijriDateHelper.formatTodayGregorian(resumeTick) }
 
     Box(
         modifier = Modifier
@@ -210,119 +229,129 @@ fun PrayerAndAdhanScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 820.dp),
-            contentPadding = PaddingValues(16.dp),
+                .widthIn(max = 840.dp),
+            contentPadding = PaddingValues(bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Next Prayer Hero Countdown Card
+            // 1. Flagship Twilight Mosque Hero with Live Circular Countdown Arc
             item {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Sapphire900,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
                 ) {
+                    val previewHero = if (LocalInspectionMode.current) painterResource(R.drawable.img_islamic_hero) else null
+                    AsyncImage(
+                        model = R.drawable.img_islamic_hero,
+                        contentDescription = null,
+                        placeholder = previewHero,
+                        error = previewHero,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Sapphire900.copy(alpha = 0.78f),
+                                        Sapphire900.copy(alpha = 0.65f),
+                                        Sapphire900.copy(alpha = 0.94f)
+                                    )
+                                )
+                            )
+                    )
+                    FloatingGoldenStars(modifier = Modifier.matchParentSize())
+
                     Column(
                         modifier = Modifier
-                            .background(Brush.linearGradient(listOf(Sapphire900, Sapphire800)))
-                            .padding(20.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        // Top bar: title, date, city & calculation method badge
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Rounded.LocationOn,
-                                    contentDescription = null,
-                                    tint = Amber500,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AnimatedCrescentGlow(size = 24.dp, tint = Amber500)
+                                    Text(
+                                        text = "الأذان ومواقيت الصلاة",
+                                        fontFamily = AmiriFontFamily,
+                                        fontSize = 25.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Amber500
+                                    )
+                                }
                                 Text(
-                                    text = settings.locationLabelAr,
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    style = MaterialTheme.typography.labelLarge
+                                    text = "$hijriDate • $gregorianDate",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.85f)
                                 )
                             }
                             Surface(
+                                onClick = { showCitySheet = true },
                                 color = Amber500.copy(alpha = 0.2f),
                                 shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, Amber500.copy(alpha = 0.45f))
+                                border = BorderStroke(1.dp, Amber500.copy(alpha = 0.55f))
                             ) {
-                                Text(
-                                    text = settings.method.labelAr,
-                                    color = Amber500,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = Amber500, modifier = Modifier.size(15.dp))
+                                    Text(
+                                        text = settings.locationLabelAr.substringBefore("،"),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "الصلاة القادمة",
-                            color = Color.White.copy(alpha = 0.72f),
-                            style = MaterialTheme.typography.labelMedium
+                        // Isolated Live Circular Countdown Arc (only this leaf recomposes every 1s!)
+                        LiveAdhanHeroArc(
+                            settings = settings,
+                            timeFmt = timeFmt
                         )
+
+                        // Quick Action Pills: Qibla | City | GPS
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column {
-                                Text(
-                                    text = nextPrayer.type.labelAr,
-                                    fontSize = 30.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Amber500
-                                )
-                                Text(
-                                    text = timeFmt.format(Date(nextPrayer.triggerMillis)),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "المتبقي",
-                                    color = Color.White.copy(alpha = 0.7f),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                                Text(
-                                    text = formatCountdown(nextPrayer.remainingMillis),
-                                    fontSize = 26.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
-                                onClick = { showCitySheet = true },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Amber500,
-                                    contentColor = Sapphire900
-                                ),
-                                modifier = Modifier.weight(1f).testTag("choose_city_btn")
+                                onClick = onOpenQibla,
+                                colors = ButtonDefaults.buttonColors(containerColor = Amber500, contentColor = Sapphire900),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1.25f).heightIn(min = 48.dp).testTag("open_qibla_from_prayer_btn")
                             ) {
-                                Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("تغيير المدينة", fontWeight = FontWeight.Bold)
+                                Text("بوصلة القبلة", fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { showCitySheet = true },
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("choose_city_btn")
+                            ) {
+                                Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("المدينة", fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val hasFine = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.ACCESS_FINE_LOCATION
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    val hasCoarse = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    ) == PackageManager.PERMISSION_GRANTED
+                                    val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                    val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                     if (hasFine || hasCoarse) {
                                         val coords = readLastKnownCoords(context)
                                         if (coords != null) {
@@ -347,38 +376,26 @@ fun PrayerAndAdhanScreen(
                                         )
                                     }
                                 },
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                modifier = Modifier.testTag("gps_location_btn")
+                                border = BorderStroke(1.dp, Amber500.copy(alpha = 0.5f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Amber500),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("gps_location_btn")
                             ) {
                                 Icon(Icons.Rounded.MyLocation, contentDescription = "تحديد موقعي", modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("GPS")
                             }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = onOpenQibla,
-                            border = BorderStroke(1.dp, Amber500.copy(alpha = 0.6f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Amber500),
-                            modifier = Modifier.fillMaxWidth().testTag("open_qibla_from_prayer_btn")
-                        ) {
-                            Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("فتح بوصلة القبلة المباشرة", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            // Full-Screen Lock-Screen Adhan Readiness Card
+            // 2. Full-Screen Lock-Screen Adhan Readiness Card
             item {
                 val allReady = hasNotifPermission && fullScreenReady && exactAlarmReady
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = if (allReady) SuccessGreen.copy(alpha = 0.1f) else Amber500.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, if (allReady) SuccessGreen.copy(alpha = 0.45f) else Amber600.copy(alpha = 0.55f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -389,13 +406,13 @@ fun PrayerAndAdhanScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (allReady) "شاشة الأذان الكاملة جاهزة وتعمل تلقائياً" else "تفعيل شاشة الأذان الكاملة فوق قفل الهاتف",
+                                    text = if (allReady) "الأذان بملء الشاشة وتنبيهات الأذكار مفعّلة ✓" else "تفعيل شاشة الأذان الكاملة وإشعارات الأذكار",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = if (allReady) "سيضيء الهاتف وتظهر شاشة الأذان الكاملة فور دخول وقت الصلاة." else "فعّل الأذونات التالية ليظهر الأذان على كامل الشاشة حتى عند قفل الهاتف.",
+                                    text = if (allReady) "سيضيء الهاتف وتظهر شاشة الأذان وتصلك الأذكار في مواعيدها تلقائياً." else "فعّل الأذونات التالية ليصلك الأذان والأذكار بدون تأخير.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -408,10 +425,9 @@ fun PrayerAndAdhanScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = Sapphire800, contentColor = Amber500),
                                 modifier = Modifier.fillMaxWidth().testTag("grant_notif_btn")
                             ) {
-                                Text("السماح بإشعارات الأذان", fontWeight = FontWeight.Bold)
+                                Text("السماح بإشعارات الأذان والأذكار", fontWeight = FontWeight.Bold)
                             }
                         }
-
                         if (!fullScreenReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                             Button(
                                 onClick = { AdhanAlarmScheduler.openFullScreenIntentSettings(context) },
@@ -421,12 +437,11 @@ fun PrayerAndAdhanScreen(
                                 Text("تفعيل ظهور الأذان بملء الشاشة فوق القفل", fontWeight = FontWeight.Bold)
                             }
                         }
-
                         if (!exactAlarmReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             OutlinedButton(
                                 onClick = { AdhanAlarmScheduler.openExactAlarmSettings(context) },
                                 border = BorderStroke(1.dp, Amber600),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Sapphire900),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
                                 modifier = Modifier.fillMaxWidth().testTag("grant_exact_alarm_btn")
                             ) {
                                 Text("تفعيل دقة موعد المنبه (في الثانية تماماً)", fontWeight = FontWeight.Bold)
@@ -436,9 +451,135 @@ fun PrayerAndAdhanScreen(
                 }
             }
 
-            // Calculation Method Chips
+            // 3. Daily Prayer Times Section Header
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "مواقيت اليوم الكاملة",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = settings.method.labelAr,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Teal600,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            // Prayer Time Rows with rich icons & active prayer highlight
+            items(PrayerType.entries) { type ->
+                val timeMillis = todayTimes.timeFor(type)
+                val isNext = type == nextPrayerStatic.type
+                val isPassed = timeMillis < resumeTick && !isNext
+                val enabled = settings.isPrayerEnabled(type)
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = when {
+                        isNext -> Sapphire900
+                        else -> MaterialTheme.colorScheme.surface
+                    },
+                    border = BorderStroke(
+                        if (isNext) 1.5.dp else 1.dp,
+                        if (isNext) Amber500 else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                    ),
+                    shadowElevation = if (isNext) 4.dp else 0.dp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isNext) Amber500.copy(alpha = 0.2f)
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = prayerPeriodIcon(type),
+                                    contentDescription = type.labelAr,
+                                    tint = when {
+                                        isNext -> Amber500
+                                        isPassed -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                        else -> Teal600
+                                    },
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = type.labelAr,
+                                        fontFamily = AmiriFontFamily,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isNext) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (isNext) {
+                                        Surface(shape = RoundedCornerShape(50), color = Amber500) {
+                                            Text(
+                                                text = "القادمة",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Sapphire900,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = timeFmt.format(Date(timeMillis)),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isNext) Amber500 else if (isPassed) MaterialTheme.colorScheme.onSurfaceVariant else Teal600,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (type.isObligatory) {
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { checked ->
+                                    val updatedMap = settings.enabledPrayers.toMutableMap().apply { put(type, checked) }
+                                    updateSettings(settings.copy(enabledPrayers = updatedMap))
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = if (isNext) Sapphire900 else Amber500,
+                                    checkedTrackColor = if (isNext) Amber500 else Sapphire800
+                                )
+                            )
+                        } else {
+                            Text(
+                                text = "إشراق",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Calculation Method Selector
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = "طريقة الحساب الفلكي",
                         style = MaterialTheme.typography.titleSmall,
@@ -465,91 +606,7 @@ fun PrayerAndAdhanScreen(
                 }
             }
 
-            // Daily Prayer Times & Per-Prayer Adhan Switches
-            item {
-                Text(
-                    text = "مواقيت اليوم وتنبيه الأذان",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            items(PrayerType.entries) { type ->
-                val timeMillis = todayTimes.timeFor(type)
-                val isNext = type == nextPrayer.type
-                val enabled = settings.isPrayerEnabled(type)
-
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isNext) Sapphire800.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        if (isNext) 1.5.dp else 1.dp,
-                        if (isNext) Amber600 else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isNext) Sapphire800 else MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (type.isObligatory && enabled) Icons.Rounded.NotificationsActive else if (type.isObligatory) Icons.Rounded.NotificationsOff else Icons.Rounded.Schedule,
-                                    contentDescription = type.labelAr,
-                                    tint = if (isNext) Amber500 else Teal600,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = type.labelAr,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = timeFmt.format(Date(timeMillis)),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Teal600,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        if (type.isObligatory) {
-                            Switch(
-                                checked = enabled,
-                                onCheckedChange = { checked ->
-                                    val updatedMap = settings.enabledPrayers.toMutableMap().apply { put(type, checked) }
-                                    updateSettings(settings.copy(enabledPrayers = updatedMap))
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Amber500,
-                                    checkedTrackColor = Sapphire800
-                                )
-                            )
-                        } else {
-                            Text(
-                                text = "للعلم",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Real Sheikh Adhan Voice Selector & Test Card
+            // 5. Real Sheikh Adhan Voice Selector & Full-Screen Test Card
             item {
                 val regularVoice = remember(settings.adhanVoiceId) { AdhanVoices.byId(settings.adhanVoiceId) }
                 val fajrVoice = remember(settings.fajrAdhanVoiceId) { AdhanVoices.byId(settings.fajrAdhanVoiceId) }
@@ -558,10 +615,10 @@ fun PrayerAndAdhanScreen(
                 val isTestPlaying = playingVoiceId != null
 
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.2.dp, Amber600.copy(alpha = 0.55f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -570,12 +627,21 @@ fun PrayerAndAdhanScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = Amber600)
+                                Box(
+                                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Amber500.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isTestPlaying) {
+                                        AnimatedAudioBars(color = Amber600, barWidth = 3.dp, maxHeight = 20.dp)
+                                    } else {
+                                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = Amber600)
+                                    }
+                                }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
-                                    Text("تشغيل الأذان بصوت المشايخ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text("أصوات المؤذنين والمشايخ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     Text(
-                                        "أذان حقيقي مسجل من الحرمين وكبار القرّاء (${AdhanVoices.all.size} صوتاً)",
+                                        "${AdhanVoices.all.size} أذاناً مسجلاً من الحرمين وكبار القرّاء",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -588,27 +654,26 @@ fun PrayerAndAdhanScreen(
                             )
                         }
 
-                        // Regular Prayer Muezzin Row
                         Surface(
                             onClick = {
                                 openFajrVoiceTab = false
                                 showVoiceSheet = true
                             },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth().testTag("pick_regular_adhan_btn")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("مؤذن الصلوات (الظهر • العصر • المغرب • العشاء)", style = MaterialTheme.typography.labelSmall, color = Teal600, fontWeight = FontWeight.Bold)
+                                    Text("مؤذن الصلوات الأربع", style = MaterialTheme.typography.labelSmall, color = Teal600, fontWeight = FontWeight.Bold)
                                     Text(regularVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(
-                                        text = if (regularCached) "${regularVoice.mosqueOrCountryAr} • محفوظ أوفلاين" else regularVoice.mosqueOrCountryAr,
+                                        text = if (regularCached) "${regularVoice.mosqueOrCountryAr} • محفوظ بدون إنترنت" else regularVoice.mosqueOrCountryAr,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (regularCached) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -617,19 +682,18 @@ fun PrayerAndAdhanScreen(
                             }
                         }
 
-                        // Fajr Prayer Muezzin Row
                         Surface(
                             onClick = {
                                 openFajrVoiceTab = true
                                 showVoiceSheet = true
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = Amber500.copy(alpha = 0.1f),
                             border = BorderStroke(1.dp, Amber600.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth().testTag("pick_fajr_adhan_btn")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -637,7 +701,7 @@ fun PrayerAndAdhanScreen(
                                     Text("مؤذن صلاة الفجر (الصلاة خير من النوم)", style = MaterialTheme.typography.labelSmall, color = Amber600, fontWeight = FontWeight.Bold)
                                     Text(fajrVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(
-                                        text = if (fajrCached) "${fajrVoice.mosqueOrCountryAr} • محفوظ أوفلاين" else fajrVoice.mosqueOrCountryAr,
+                                        text = if (fajrCached) "${fajrVoice.mosqueOrCountryAr} • محفوظ بدون إنترنت" else fajrVoice.mosqueOrCountryAr,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (fajrCached) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -646,46 +710,45 @@ fun PrayerAndAdhanScreen(
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(
-                                onClick = {
-                                    if (isTestPlaying) {
-                                        AdhanAudioManager.stop()
-                                        onFeedback("تم إيقاف الأذان.")
-                                    } else {
-                                        AdhanNotifier.triggerTestAdhan(context, nextPrayer.type)
-                                        onFeedback("جاري عرض شاشة الأذان الكاملة...")
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isTestPlaying) Amber600 else Sapphire800,
-                                    contentColor = if (isTestPlaying) Sapphire900 else Amber500
-                                ),
-                                modifier = Modifier.weight(1f).testTag("test_adhan_btn")
-                            ) {
-                                Icon(
-                                    imageVector = if (isTestPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    if (isTestPlaying) "إيقاف الأذان" else "تجربة شاشة الأذان الكاملة",
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                        Button(
+                            onClick = {
+                                if (isTestPlaying) {
+                                    AdhanAudioManager.stop()
+                                    onFeedback("تم إيقاف الأذان.")
+                                } else {
+                                    AdhanNotifier.triggerTestAdhan(context, nextPrayerStatic.type)
+                                    onFeedback("جاري عرض شاشة الأذان الكاملة...")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isTestPlaying) Amber600 else Sapphire900,
+                                contentColor = if (isTestPlaying) Sapphire900 else Amber500
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("test_adhan_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isTestPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                if (isTestPlaying) "إيقاف الأذان الآن" else "تجربة شاشة الأذان الكاملة",
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
             }
 
-            // Automatic Adhkar Reminders Card
+            // 6. Comprehensive Automatic Adhkar & Salawat Notification Center
             item {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, Teal600.copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth()
+                    border = BorderStroke(1.2.dp, Teal600.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -693,15 +756,27 @@ fun PrayerAndAdhanScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Spa, contentDescription = null, tint = Teal600)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "الأذكار والتذكير التلقائي",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Teal600.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Spa, contentDescription = null, tint = Teal600)
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "إرسال الأذكار والتذكير التلقائي",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "يرسل لك التطبيق الأذكار والصلاة على النبي ﷺ طوال اليوم",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                             Switch(
                                 checked = settings.autoAdhkarEnabled,
@@ -711,7 +786,7 @@ fun PrayerAndAdhanScreen(
                         }
 
                         Text(
-                            text = "تكرار التذكير بذكر الله تلقائياً:",
+                            text = "معدل إرسال الذكر التلقائي:",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -720,7 +795,7 @@ fun PrayerAndAdhanScreen(
                                 val label = when (min) {
                                     60 -> "كل ساعة"
                                     120 -> "كل ساعتين"
-                                    240 -> "كل 4 ساعات"
+                                    240 -> "كل ٤ ساعات"
                                     else -> "كل $min د"
                                 }
                                 val sel = settings.adhkarIntervalMinutes == min
@@ -737,58 +812,64 @@ fun PrayerAndAdhanScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("أذكار الصباح (7:00 ص)", style = MaterialTheme.typography.bodyMedium)
-                            Switch(
-                                checked = settings.morningAdhkarEnabled,
-                                onCheckedChange = { updateSettings(settings.copy(morningAdhkarEnabled = it)) }
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("أذكار المساء (5:00 م)", style = MaterialTheme.typography.bodyMedium)
-                            Switch(
-                                checked = settings.eveningAdhkarEnabled,
-                                onCheckedChange = { updateSettings(settings.copy(eveningAdhkarEnabled = it)) }
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("نطق الذكر صوتياً عند التذكير", style = MaterialTheme.typography.bodyMedium)
-                            Switch(
-                                checked = settings.speakAdhkarVoice,
-                                onCheckedChange = { updateSettings(settings.copy(speakAdhkarVoice = it)) }
-                            )
-                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
-                        OutlinedButton(
+                        AdhkarToggleRow(
+                            icon = Icons.Rounded.WbSunny,
+                            title = "أذكار الصباح اليومية",
+                            subtitle = "الساعة 7:00 صباحاً",
+                            checked = settings.morningAdhkarEnabled,
+                            onCheckedChange = { updateSettings(settings.copy(morningAdhkarEnabled = it)) }
+                        )
+                        AdhkarToggleRow(
+                            icon = Icons.Rounded.NightsStay,
+                            title = "أذكار المساء اليومية",
+                            subtitle = "الساعة 5:00 مساءً",
+                            checked = settings.eveningAdhkarEnabled,
+                            onCheckedChange = { updateSettings(settings.copy(eveningAdhkarEnabled = it)) }
+                        )
+                        AdhkarToggleRow(
+                            icon = Icons.Rounded.Bedtime,
+                            title = "أذكار النوم",
+                            subtitle = "الساعة 10:00 مساءً",
+                            checked = settings.sleepAdhkarEnabled,
+                            onCheckedChange = { updateSettings(settings.copy(sleepAdhkarEnabled = it)) }
+                        )
+                        AdhkarToggleRow(
+                            icon = Icons.Rounded.Favorite,
+                            title = "التذكير بالصلاة على النبي ﷺ",
+                            subtitle = "كل 3 ساعات بإشعار لطيف",
+                            checked = settings.salawatReminderEnabled,
+                            onCheckedChange = { updateSettings(settings.copy(salawatReminderEnabled = it)) }
+                        )
+                        AdhkarToggleRow(
+                            icon = Icons.Rounded.VolumeUp,
+                            title = "نطق الذكر صوتياً مع الإشعار",
+                            subtitle = "قراءة الذكر بصوت هادئ تلقائياً",
+                            checked = settings.speakAdhkarVoice,
+                            onCheckedChange = { updateSettings(settings.copy(speakAdhkarVoice = it)) }
+                        )
+
+                        Button(
                             onClick = {
-                                AdhanNotifier.triggerTestDhikr(context)
-                                onFeedback("تم تشغيل تذكير ذكر عشوائي.")
+                                if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    AdhanNotifier.triggerTestDhikr(context)
+                                    onFeedback("تم إرسال إشعار ذكر تجريبي إلى شريط الإشعارات.")
+                                }
                             },
-                            border = BorderStroke(1.dp, Teal600),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Teal600),
-                            modifier = Modifier.fillMaxWidth().testTag("test_dhikr_btn")
+                            colors = ButtonDefaults.buttonColors(containerColor = Teal600, contentColor = Color.White),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("test_dhikr_btn")
                         ) {
                             Icon(Icons.Rounded.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("سماع وتجربة ذكر تلقائي الآن", fontWeight = FontWeight.Bold)
+                            Text("إرسال وتجربة إشعار ذكر الآن", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
-
-            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 
@@ -869,6 +950,156 @@ fun PrayerAndAdhanScreen(
             onDismiss = { showVoiceSheet = false }
         )
     }
+}
+
+@Composable
+private fun LiveAdhanHeroArc(
+    settings: PrayerSettings,
+    timeFmt: SimpleDateFormat
+) {
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    val nextPrayer = remember(nowMillis / 1000L, settings.effectiveLat, settings.effectiveLng, settings.method) {
+        PrayerTimesCalculator.nextObligatoryPrayer(nowMillis, settings.effectiveLat, settings.effectiveLng, settings.method)
+    }
+
+    val todayTimes = remember(nowMillis / 60_000L, settings.effectiveLat, settings.effectiveLng, settings.method) {
+        PrayerTimesCalculator.calculate(settings.effectiveLat, settings.effectiveLng, settings.method)
+    }
+
+    // Estimate progress arc between previous prayer and next prayer
+    val progressRatio = remember(nowMillis / 5000L, nextPrayer.type, todayTimes) {
+        val obligatory = listOf(PrayerType.FAJR, PrayerType.DHUHR, PrayerType.ASR, PrayerType.MAGHRIB, PrayerType.ISHA)
+        val idx = obligatory.indexOf(nextPrayer.type)
+        val prevTime = if (idx > 0) todayTimes.timeFor(obligatory[idx - 1]) else nextPrayer.triggerMillis - 6 * 3600_000L
+        val span = (nextPrayer.triggerMillis - prevTime).coerceAtLeast(1L)
+        val elapsed = (nowMillis - prevTime).coerceIn(0L, span)
+        (elapsed.toFloat() / span.toFloat()).coerceIn(0.05f, 1f)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Black.copy(alpha = 0.28f),
+        border = BorderStroke(1.dp, Amber500.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Circular Progress Arc Ring
+            Box(
+                modifier = Modifier.size(96.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeWidth = 9.dp.toPx()
+                    drawArc(
+                        color = Color.White.copy(alpha = 0.16f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = Amber500,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progressRatio,
+                        useCenter = false,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "المتبقي",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        text = formatCountdown(nextPrayer.remainingMillis),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Amber500
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AnimatedAdhanBell(size = 16.dp, tint = Amber500, active = nextPrayer.remainingMillis <= 30 * 60_000L)
+                    Text("الصلاة القادمة", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                }
+                Text(
+                    text = nextPrayer.type.labelAr,
+                    fontFamily = AmiriFontFamily,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Amber500,
+                    maxLines = 1
+                )
+                Text(
+                    text = "${timeFmt.format(Date(nextPrayer.triggerMillis))} • ${settings.locationLabelAr}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdhkarToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(icon, contentDescription = null, tint = Teal600, modifier = Modifier.size(20.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Teal600)
+        )
+    }
+}
+
+private fun prayerPeriodIcon(type: PrayerType): ImageVector = when (type) {
+    PrayerType.FAJR -> Icons.Rounded.WbTwilight
+    PrayerType.SUNRISE -> Icons.Rounded.WbSunny
+    PrayerType.DHUHR -> Icons.Rounded.WbSunny
+    PrayerType.ASR -> Icons.Rounded.Schedule
+    PrayerType.MAGHRIB -> Icons.Rounded.NightsStay
+    PrayerType.ISHA -> Icons.Rounded.Bedtime
 }
 
 @SuppressLint("MissingPermission")

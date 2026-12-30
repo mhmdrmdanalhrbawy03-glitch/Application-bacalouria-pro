@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material3.Button
@@ -82,16 +83,26 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ai.AiAssistantViewModel
 import com.example.ai.AiChatMessage
+import com.example.ai.AiConnectionState
 import com.example.ai.AiMode
 import com.example.ai.AiQuizPayload
+import com.example.ui.components.AnimatedSparkleIcon
+import com.example.ui.components.FloatingGoldenStars
+import com.example.ui.components.IslamicGeometricOverlay
 import com.example.ui.theme.Amber500
+import com.example.ui.theme.Amber600
+import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.SuccessGreen
@@ -108,6 +119,7 @@ fun AiAssistantScreen(
     isStaff: Boolean,
     academyName: String,
     showBackButton: Boolean = true,
+    connectionState: AiConnectionState = AiConnectionState.Ready,
     onBack: () -> Unit = {},
     onSelectMode: (AiMode) -> Unit,
     onSendMessage: (String, Bitmap?) -> Unit,
@@ -123,7 +135,7 @@ fun AiAssistantScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     @Suppress("DEPRECATION")
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
 
     var inputText by remember { mutableStateOf("") }
@@ -135,23 +147,21 @@ fun AiAssistantScreen(
     }
 
     LaunchedEffect(isStaff, selectedMode) {
-        if (!isStaff && selectedMode.staffOnly) {
-            onSelectMode(AiMode.TUTOR)
-        }
+        if (!isStaff && selectedMode.staffOnly) onSelectMode(AiMode.TUTOR)
     }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
+    val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             scope.launch {
                 isDecodingImage = true
-                val bitmap = AiAssistantViewModel.decodeScaledBitmap(context, uri)
+                val bmp = AiAssistantViewModel.decodeScaledBitmap(context, uri)
                 isDecodingImage = false
-                if (bitmap != null) {
-                    attachedBitmap = bitmap
+                if (bmp != null) {
+                    attachedBitmap = bmp
                 } else {
-                    onCopyFeedback("تعذّر قراءة الصورة المحددة. اختر صورة أخرى.")
+                    onCopyFeedback("تعذّر قراءة الصورة المحددة.")
                 }
             }
         }
@@ -179,26 +189,15 @@ fun AiAssistantScreen(
             .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
-        // Luxury Royal Emerald AI Header with geometric star lattice
-        Surface(
-            color = Sapphire900,
-            shadowElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // Rebuilt Celestial Emerald & Gold Header
+        Surface(color = Sapphire900, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Sapphire900, Sapphire800, Color(0xFF0A4736))
-                        )
-                    )
+                    .background(Brush.linearGradient(listOf(Sapphire900, Sapphire800, Color(0xFF0A4736))))
             ) {
-                com.example.ui.components.IslamicGeometricOverlay(
-                    color = Amber500,
-                    alpha = 0.08f,
-                    modifier = Modifier.matchParentSize()
-                )
+                IslamicGeometricOverlay(color = Amber500, alpha = 0.08f, modifier = Modifier.matchParentSize())
+                FloatingGoldenStars(modifier = Modifier.matchParentSize())
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -206,80 +205,70 @@ fun AiAssistantScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 860.dp),
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 860.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (showBackButton) {
-                            IconButton(
-                                onClick = onBack,
-                                modifier = Modifier.testTag("ai_back_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "رجوع",
-                                    tint = Color.White
-                                )
+                            IconButton(onClick = onBack, modifier = Modifier.testTag("ai_back_button")) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع", tint = Color.White)
                             }
-                            Spacer(modifier = Modifier.width(2.dp))
                         }
-
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Brush.linearGradient(listOf(Amber500, Teal500))
-                                ),
+                                .background(Brush.linearGradient(listOf(Amber500, Amber600))),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "مساعد الذكاء الاصطناعي",
-                                tint = Sapphire900,
-                                modifier = Modifier.size(24.dp)
-                            )
+                            AnimatedSparkleIcon(size = 24.dp, tint = Sapphire900)
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "مساعد $academyName الذكي",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "مساعد $academyName",
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val (dotColor, statusText) = when (connectionState) {
+                                    AiConnectionState.Ready -> SuccessGreen to "جاهز"
+                                    AiConnectionState.Busy -> Amber500 to "يكتب..."
+                                    is AiConnectionState.Issue -> Color(0xFFFF8A80) to connectionState.reason
+                                }
+                                Surface(shape = RoundedCornerShape(50), color = dotColor.copy(alpha = 0.2f)) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(dotColor))
+                                        Text(statusText, fontSize = 10.sp, color = dotColor, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+                                }
+                            }
                             Text(
                                 text = statusMessage ?: selectedMode.subtitleAr,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isGenerating) Amber500 else Color.White.copy(alpha = 0.78f),
+                                color = if (isGenerating) Amber500 else Color.White.copy(alpha = 0.8f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         if (messages.isNotEmpty()) {
-                            IconButton(
-                                onClick = onClearConversation,
-                                modifier = Modifier.testTag("ai_clear_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteSweep,
-                                    contentDescription = "محادثة جديدة",
-                                    tint = Color.White.copy(alpha = 0.9f)
-                                )
+                            IconButton(onClick = onClearConversation, modifier = Modifier.testTag("ai_clear_button")) {
+                                Icon(Icons.Rounded.DeleteSweep, contentDescription = "محادثة جديدة", tint = Color.White)
                             }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Mode Selector Pills
                     LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 860.dp),
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 860.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(availableModes, key = { it.id }) { mode ->
@@ -287,22 +276,13 @@ fun AiAssistantScreen(
                             FilterChip(
                                 selected = selected,
                                 onClick = { onSelectMode(mode) },
-                                label = {
-                                    Text(
-                                        text = mode.labelAr,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
+                                label = { Text(mode.labelAr, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = modeIcon(mode),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    Icon(modeIcon(mode), contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = Color.White.copy(alpha = 0.08f),
-                                    labelColor = Color.White.copy(alpha = 0.86f),
+                                    containerColor = Color.White.copy(alpha = 0.1f),
+                                    labelColor = Color.White,
                                     iconColor = Teal500,
                                     selectedContainerColor = Amber500,
                                     selectedLabelColor = Sapphire900,
@@ -311,7 +291,7 @@ fun AiAssistantScreen(
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = selected,
-                                    borderColor = Color.White.copy(alpha = 0.16f),
+                                    borderColor = Color.White.copy(alpha = 0.2f),
                                     selectedBorderColor = Amber500
                                 ),
                                 modifier = Modifier.testTag("ai_mode_${mode.id}")
@@ -322,15 +302,13 @@ fun AiAssistantScreen(
             }
         }
 
-        // Messages Area
+        // Chat Body / Welcome Screen
         Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.TopCenter
         ) {
             if (messages.isEmpty()) {
-                AiWelcomeState(
+                AiWelcomeView(
                     academyName = academyName,
                     isStaff = isStaff,
                     onPickPrompt = { mode, prompt ->
@@ -338,26 +316,35 @@ fun AiAssistantScreen(
                         onSendMessage(prompt, null)
                     },
                     onPickImage = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
+                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                 )
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 860.dp),
+                    modifier = Modifier.fillMaxSize().widthIn(max = 860.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(messages, key = { it.id }) { msg ->
-                        AiMessageBubble(
+                        AiChatBubble(
                             message = msg,
                             onCopy = {
-                                clipboardManager.setText(AnnotatedString(msg.text))
+                                clipboard.setText(AnnotatedString(msg.text))
                                 onCopyFeedback("تم نسخ الإجابة بنجاح.")
+                            },
+                            onShare = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent.createChooser(
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, "${msg.text}\n\n— مساعد نور القرآن")
+                                            },
+                                            "مشاركة الإجابة"
+                                        )
+                                    )
+                                }
                             },
                             onRetry = { onRetryMessage(msg) }
                         )
@@ -366,67 +353,44 @@ fun AiAssistantScreen(
             }
         }
 
-        // Attached Image Preview + Composer Bar
+        // Composer Bar
         Surface(
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp,
+            tonalElevation = 4.dp,
+            shadowElevation = 8.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 AnimatedVisibility(visible = attachedBitmap != null || isDecodingImage) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 860.dp)
-                            .padding(bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 860.dp).padding(bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isDecodingImage) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                                color = Teal600
-                            )
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Teal600)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("جاري تجهيز الصورة...", style = MaterialTheme.typography.labelMedium)
                         } else {
                             attachedBitmap?.let { bmp ->
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     border = BorderStroke(1.dp, Teal600.copy(alpha = 0.5f)),
                                     color = Teal600.copy(alpha = 0.08f)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                                    Row(modifier = Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Image(
                                             bitmap = bmp.asImageBitmap(),
                                             contentDescription = "صورة مرفقة",
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(46.dp)
-                                                .clip(RoundedCornerShape(8.dp))
+                                            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(8.dp))
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "صورة جاهزة للتحليل والحل",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = Teal600,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Text("صورة جاهزة للشرح", style = MaterialTheme.typography.labelMedium, color = Teal600, fontWeight = FontWeight.Bold)
                                         IconButton(onClick = { attachedBitmap = null }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = "إزالة الصورة",
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                            Icon(Icons.Rounded.Close, contentDescription = "إزالة الصورة", modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -436,31 +400,20 @@ fun AiAssistantScreen(
                 }
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 860.dp),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 860.dp),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
                         onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
                         shape = RoundedCornerShape(14.dp),
                         color = Teal600.copy(alpha = 0.12f),
-                        modifier = Modifier
-                            .size(50.dp)
-                            .testTag("ai_attach_image_button")
+                        modifier = Modifier.size(50.dp).testTag("ai_attach_image_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.AddPhotoAlternate,
-                                contentDescription = "إرفاق صورة سؤال أو واجب",
-                                tint = Teal600,
-                                modifier = Modifier.size(24.dp)
-                            )
+                            Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = "إرفاق صورة", tint = Teal600, modifier = Modifier.size(24.dp))
                         }
                     }
 
@@ -470,27 +423,25 @@ fun AiAssistantScreen(
                         placeholder = {
                             Text(
                                 text = when (selectedMode) {
-                                    AiMode.QUIZ -> "اكتب اسم السورة أو الحكم لإنشاء اختبار..."
-                                    AiMode.SUMMARIZER -> "اسأل عن أي حكم تجويد أو أرسل مثالاً..."
-                                    AiMode.PLANNER -> "اكتب ما تريد حفظه وعدد الأيام المتاحة..."
-                                    AiMode.ADMIN -> "اكتب ما تريد صياغته للإعلان أو الدورة..."
-                                    AiMode.TUTOR -> "اسأل عن تفسير آية أو معنى سورة..."
+                                    AiMode.QUIZ -> "اكتب اسم السورة أو الحكم..."
+                                    AiMode.SUMMARIZER -> "اسأل عن أي حكم تجويد..."
+                                    AiMode.PLANNER -> "اكتب ما تريد حفظه وعدد الأيام..."
+                                    AiMode.ADMIN -> "اكتب الإعلان أو الموضوع المطلوب..."
+                                    AiMode.TUTOR -> "اسأل في تفسير آية أو معنى سورة..."
                                 },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         },
                         maxLines = 4,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Teal600,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
                         ),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { sendCurrent() }),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ai_prompt_input")
+                        modifier = Modifier.weight(1f).testTag("ai_prompt_input")
                     )
 
                     if (isGenerating) {
@@ -498,17 +449,10 @@ fun AiAssistantScreen(
                             onClick = onStopGeneration,
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier
-                                .size(50.dp)
-                                .testTag("ai_stop_button")
+                            modifier = Modifier.size(50.dp).testTag("ai_stop_button")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Stop,
-                                    contentDescription = "إيقاف التوليد",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                Icon(Icons.Rounded.Stop, contentDescription = "إيقاف", tint = Color.White, modifier = Modifier.size(22.dp))
                             }
                         }
                     } else {
@@ -516,14 +460,12 @@ fun AiAssistantScreen(
                         Surface(
                             onClick = { if (canSend) sendCurrent() },
                             shape = CircleShape,
-                            color = if (canSend) Sapphire800 else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .size(50.dp)
-                                .testTag("ai_send_button")
+                            color = if (canSend) Sapphire900 else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.size(50.dp).testTag("ai_send_button")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    Icons.AutoMirrored.Rounded.Send,
                                     contentDescription = "إرسال",
                                     tint = if (canSend) Amber500 else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp)
@@ -538,7 +480,7 @@ fun AiAssistantScreen(
 }
 
 @Composable
-private fun AiWelcomeState(
+private fun AiWelcomeView(
     academyName: String,
     isStaff: Boolean,
     onPickPrompt: (AiMode, String) -> Unit,
@@ -546,127 +488,70 @@ private fun AiWelcomeState(
 ) {
     val starters = remember(isStaff) {
         buildList {
-            add(
-                Triple(
-                    AiMode.TUTOR,
-                    "تفسير وتدبر سورة",
-                    "فسّر لي سورة الإخلاص وبيّن لطائفها التدبرية بأسلوب ميسّر"
-                )
-            )
-            add(
-                Triple(
-                    AiMode.SUMMARIZER,
-                    "شرح أحكام التجويد",
-                    "اشرح أحكام النون الساكنة والتنوين مع أمثلة من المصحف الشريف"
-                )
-            )
-            add(
-                Triple(
-                    AiMode.QUIZ,
-                    "اختبار تجويد وقرآن تفاعلي",
-                    "أحكام النون الساكنة والتنوين ومعلومات عامة عن السور"
-                )
-            )
-            add(
-                Triple(
-                    AiMode.PLANNER,
-                    "خطة حفظ ومراجعة",
-                    "ضع لي خطة عملية لحفظ جزء عمّ خلال 14 يوماً مع المراجعة"
-                )
-            )
+            add(Triple(AiMode.TUTOR, "تفسير آية الكرسي وتدبرها", "فسّر لي آية الكرسي مع لطائف تدبرية مبسطة"))
+            add(Triple(AiMode.SUMMARIZER, "أحكام النون الساكنة والتنوين", "اشرح أحكام النون الساكنة والتنوين بأمثلة من المصحف"))
+            add(Triple(AiMode.QUIZ, "اختبار سريع في التجويد", "أحكام التجويد الأساسية والسور القصار"))
+            add(Triple(AiMode.PLANNER, "خطة حفظ جزء عمّ", "ضع لي خطة عملية لحفظ جزء عمّ في أسبوعين مع المراجعة"))
             if (isStaff) {
-                add(
-                    Triple(
-                        AiMode.ADMIN,
-                        "صياغة إعلان لحلقات القرآن",
-                        "اكتب إعلاناً روحانياً جذاباً لفتح حلقة جديدة لتحفيظ جزء تبارك وتعلّم التجويد"
-                    )
-                )
+                add(Triple(AiMode.ADMIN, "صياغة إعلان لحلقة قرآن", "اكتب إعلاناً جذاباً لفتح حلقة جديدة لتحفيظ جزء تبارك"))
             }
         }
     }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = 760.dp),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
+        modifier = Modifier.fillMaxSize().widthIn(max = 760.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.linearGradient(listOf(Sapphire800, Teal600))),
+                    .size(74.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(Sapphire900, Teal600))),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = Amber500,
-                    modifier = Modifier.size(36.dp)
-                )
+                AnimatedSparkleIcon(size = 38.dp, tint = Amber500)
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "أهلاً بك في مساعد $academyName الذكي",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = com.example.ui.theme.AmiriFontFamily
-                ),
+                text = "مساعد $academyName القرآني",
+                fontFamily = AmiriFontFamily,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "اطلب تفسير أي آية أو سورة، تعلّم أحكام التجويد بالأمثلة، أنشئ اختباراً تفاعلياً، أو ضع خطة حفظ ومراجعة مناسبة لوقتك.",
+                text = "اسأل في التفسير والتجويد، أنشئ اختباراً تفاعلياً، ضع خطة حفظ، أو صوّر أي صفحة مصحف لشرحها.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // Photo Homework Shortcut Card
         item {
             Surface(
                 onClick = onPickImage,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = Teal600.copy(alpha = 0.1f),
-                border = BorderStroke(1.dp, Teal600.copy(alpha = 0.35f)),
+                border = BorderStroke(1.dp, Teal600.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Teal600),
+                        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Teal600),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, tint = Color.White)
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "شرح صفحة من المصحف أو درس تجويد بالصورة",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "اختر صورة آية أو صفحة مصحف لبيان معناها وأحكام تجويدها",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text("تحليل صورة صفحة مصحف أو تجويد", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("اختر صورة من جهازك لشرح المعاني وأحكام التلاوة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -675,43 +560,22 @@ private fun AiWelcomeState(
         items(starters) { (mode, title, prompt) ->
             Surface(
                 onClick = { onPickPrompt(mode, prompt) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Sapphire800.copy(alpha = 0.08f)),
+                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Amber500.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = modeIcon(mode),
-                            contentDescription = null,
-                            tint = Teal600,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Icon(modeIcon(mode), contentDescription = null, tint = Amber600, modifier = Modifier.size(20.dp))
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = prompt,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(prompt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -720,40 +584,33 @@ private fun AiWelcomeState(
 }
 
 @Composable
-private fun AiMessageBubble(
+private fun AiChatBubble(
     message: AiChatMessage,
     onCopy: () -> Unit,
-    onRetry: () -> Unit = {}
+    onShare: () -> Unit,
+    onRetry: () -> Unit
 ) {
-    val alignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
     Box(
         modifier = Modifier.fillMaxWidth(),
-        contentAlignment = alignment
+        contentAlignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
     ) {
         if (message.isUser) {
             Surface(
                 shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp),
-                color = Sapphire800,
+                color = Sapphire900,
                 modifier = Modifier.widthIn(max = 560.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     message.imagePreview?.let { bmp ->
                         Image(
                             bitmap = bmp.asImageBitmap(),
-                            contentDescription = "الصورة المرسلة",
+                            contentDescription = "صورة مرسلة",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                            modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp))
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                     }
-                    Text(
-                        text = message.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White
-                    )
+                    Text(message.text, style = MaterialTheme.typography.bodyMedium, color = Color.White)
                 }
             }
         } else {
@@ -762,43 +619,37 @@ private fun AiMessageBubble(
                 color = if (message.isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
                     1.dp,
-                    if (message.isError) MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                    if (message.isError) MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                 ),
-                modifier = Modifier
-                    .fillMaxWidth(0.94f)
-                    .widthIn(max = 680.dp)
+                modifier = Modifier.fillMaxWidth(0.95f).widthIn(max = 680.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(
                                 imageVector = if (message.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
-                                tint = if (message.isError) MaterialTheme.colorScheme.error else Teal600,
+                                tint = if (message.isError) MaterialTheme.colorScheme.error else Amber600,
                                 modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (message.isError) "تنبيه" else "مساعد نور القرآن",
+                                text = if (message.isError) "تنبيه الاتصال" else "مساعد نور القرآن",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (message.isError) MaterialTheme.colorScheme.onErrorContainer else Teal600
+                                color = if (message.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary
                             )
                             if (message.modelLabel.isNotBlank() && !message.isError) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Teal600.copy(alpha = 0.1f)
-                                ) {
+                                Surface(shape = RoundedCornerShape(6.dp), color = Teal600.copy(alpha = 0.12f)) {
                                     Text(
                                         text = message.modelLabel,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
                                         color = Teal600,
+                                        fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
@@ -806,62 +657,44 @@ private fun AiMessageBubble(
                         }
 
                         if (!message.isStreaming && !message.isError && message.text.isNotBlank()) {
-                            IconButton(onClick = onCopy) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = "نسخ الإجابة",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            Row {
+                                IconButton(onClick = onCopy) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "نسخ", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = onShare) {
+                                    Icon(Icons.Rounded.Share, contentDescription = "مشاركة", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
                     if (message.isStreaming && message.text.isBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Teal600
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Teal600)
+                            Text("جاري التفكير وكتابة الإجابة...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else if (message.isError) {
+                        Text(message.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                        if (message.errorDetail.isNotBlank()) {
                             Text(
-                                text = "جاري التفكير وكتابة الإجابة...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "التفصيل: ${message.errorDetail}",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.72f)
                             )
                         }
                     } else {
-                        Text(
-                            text = message.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (message.isError) {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
+                        FormattedIslamicText(text = message.text)
                     }
 
                     if (message.isStreaming && message.text.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                            color = Teal600
-                        )
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Teal600)
                     }
 
                     if (message.isError && message.retryPrompt != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Button(
                             onClick = onRetry,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = Color.White
-                            ),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("ai_retry_button")
                         ) {
@@ -872,8 +705,8 @@ private fun AiMessageBubble(
                     }
 
                     message.quiz?.let { quizPayload ->
-                        Spacer(modifier = Modifier.height(12.dp))
-                        AiInteractiveQuizCard(quiz = quizPayload)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        AiQuizCard(quiz = quizPayload)
                     }
                 }
             }
@@ -881,96 +714,131 @@ private fun AiMessageBubble(
     }
 }
 
+/**
+ * Formats markdown-style bold (**text**) and Quranic verses inside ﴿...﴾ with Amiri typography.
+ */
 @Composable
-private fun AiInteractiveQuizCard(quiz: AiQuizPayload) {
-    val selectedAnswers = remember(quiz.title) { mutableStateMapOf<Int, Int>() }
-    val totalAnswered = selectedAnswers.size
-    val totalCorrect = quiz.questions.indices.count { i ->
-        selectedAnswers[i] == quiz.questions[i].correctIndex
+private fun FormattedIslamicText(text: String) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val bodyColor = MaterialTheme.colorScheme.onSurface
+    val styled = remember(text, primaryColor, bodyColor) {
+        buildAnnotatedString {
+            var i = 0
+            while (i < text.length) {
+                when {
+                    text.startsWith("**", i) -> {
+                        val end = text.indexOf("**", i + 2)
+                        if (end != -1) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
+                                append(text.substring(i + 2, end))
+                            }
+                            i = end + 2
+                        } else {
+                            append("**")
+                            i += 2
+                        }
+                    }
+                    text[i] == '﴿' -> {
+                        val end = text.indexOf('﴾', i + 1)
+                        if (end != -1) {
+                            withStyle(
+                                SpanStyle(
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Teal600
+                                )
+                            ) {
+                                append(text.substring(i, end + 1))
+                            }
+                            i = end + 1
+                        } else {
+                            append('﴿')
+                            i += 1
+                        }
+                    }
+                    else -> {
+                        append(text[i])
+                        i += 1
+                    }
+                }
+            }
+        }
     }
+    Text(
+        text = styled,
+        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 25.sp),
+        color = bodyColor
+    )
+}
+
+@Composable
+private fun AiQuizCard(quiz: AiQuizPayload) {
+    val selected = remember(quiz.title) { mutableStateMapOf<Int, Int>() }
+    val correctCount = quiz.questions.indices.count { selected[it] == quiz.questions[it].correctIndex }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (totalAnswered == quiz.questions.size) {
+        if (selected.size == quiz.questions.size) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = SuccessGreen.copy(alpha = 0.14f),
                 border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "نتيجتك: $totalCorrect / ${quiz.questions.size}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = SuccessGreen
-                    )
+                    Text("نتيجتك: $correctCount / ${quiz.questions.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = SuccessGreen)
                 }
             }
         }
-
         quiz.questions.forEachIndexed { qIdx, q ->
-            val picked = selectedAnswers[qIdx]
+            val picked = selected[qIdx]
             val answered = picked != null
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "${qIdx + 1}. ${q.prompt}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    q.options.forEachIndexed { optIdx, optText ->
-                        val isCorrectOpt = optIdx == q.correctIndex
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${qIdx + 1}. ${q.prompt}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    q.options.forEachIndexed { optIdx, opt ->
+                        val isCorrect = optIdx == q.correctIndex
                         val isPicked = picked == optIdx
-                        val bg = when {
-                            !answered -> MaterialTheme.colorScheme.surface
-                            isCorrectOpt -> SuccessGreen.copy(alpha = 0.16f)
-                            isPicked -> MaterialTheme.colorScheme.errorContainer
-                            else -> MaterialTheme.colorScheme.surface
-                        }
-                        val borderCol = when {
-                            !answered -> MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                            isCorrectOpt -> SuccessGreen
-                            isPicked -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                        }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = bg,
-                            border = BorderStroke(1.dp, borderCol),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !answered) {
-                                    selectedAnswers[qIdx] = optIdx
+                            color = when {
+                                !answered -> MaterialTheme.colorScheme.surface
+                                isCorrect -> SuccessGreen.copy(alpha = 0.16f)
+                                isPicked -> MaterialTheme.colorScheme.errorContainer
+                                else -> MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    !answered -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    isCorrect -> SuccessGreen
+                                    isPicked -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                                 }
+                            ),
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !answered) { selected[qIdx] = optIdx }
                         ) {
                             Text(
-                                text = optText,
+                                text = opt,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                fontWeight = if (isCorrectOpt && answered) FontWeight.Bold else FontWeight.Normal
+                                fontWeight = if (answered && isCorrect) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                             )
                         }
                     }
                     if (answered && q.explanation.isNotBlank()) {
                         Text(
-                            text = "💡 ${q.explanation}",
+                            text = q.explanation,
                             style = MaterialTheme.typography.labelSmall,
                             color = Teal600,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 2.dp)
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

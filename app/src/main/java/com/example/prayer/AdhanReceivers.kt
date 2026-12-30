@@ -74,8 +74,10 @@ class AdhkarReminderReceiver : BroadcastReceiver() {
         val settings = PrayerPrefs.load(context)
 
         val (title, body) = when (kind) {
-            "morning" -> "أذكار الصباح" to "حان وقت أذكار الصباح — حصّن يومك بذكر الله وآية الكرسي."
+            "morning" -> "أذكار الصباح" to "حان وقت أذكار الصباح — حصّن يومك بذكر الله وآية الكرسي والمعوذات."
             "evening" -> "أذكار المساء" to "حان وقت أذكار المساء — طمئن قلبك بذكر الله قبل غروب الشمس."
+            "sleep" -> "أذكار النوم" to "بِاسْمِكَ رَبِّي وَضَعْتُ جَنْبِي وَبِكَ أَرْفَعُهُ — اختم يومك بآية الكرسي والمعوذات."
+            "salawat" -> "صلِّ على الحبيب ﷺ" to "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ — من صلى عليّ واحدة صلى الله عليه عشراً."
             else -> {
                 val pool = AdhkarData.all
                 val idx = PrayerPrefs.nextDhikrIndex(context, pool.size)
@@ -217,13 +219,23 @@ object AdhanNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val notifId = when (kind) {
+            "morning" -> NOTIF_ADHKAR_ID + 1
+            "evening" -> NOTIF_ADHKAR_ID + 2
+            "sleep" -> NOTIF_ADHKAR_ID + 3
+            "salawat" -> NOTIF_ADHKAR_ID + 4
+            else -> NOTIF_ADHKAR_ID
+        }
+
         if (hasNotificationPermission(context)) {
             val notif = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_ADHKAR)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setSilent(speakVoice && (kind == "morning" || kind == "evening"))
                 .setAutoCancel(true)
                 .setDeleteIntent(stopIntent)
@@ -231,7 +243,7 @@ object AdhanNotifier {
                 .setContentIntent(openIntent)
                 .build()
 
-            context.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ADHKAR_ID, notif)
+            context.getSystemService(NotificationManager::class.java)?.notify(notifId, notif)
         }
 
         if (speakVoice) {
