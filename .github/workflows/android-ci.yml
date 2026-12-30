@@ -83,12 +83,23 @@ jobs:
       - name: Ensure Gradle wrapper is executable
         run: chmod +x gradlew
 
+      - name: Check GEMINI_API_KEY secret is present
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "${GEMINI_API_KEY}" ]; then
+            echo "::warning::GEMINI_API_KEY secret is empty - the AI assistant will show a missing-key message in the app."
+          else
+            echo "GEMINI_API_KEY is set (length ${#GEMINI_API_KEY})"
+          fi
+
       - name: Run local JVM unit tests
         env:
           APP_VERSION_CODE: ${{ steps.version.outputs.code }}
           APP_VERSION_NAME: ${{ steps.version.outputs.name }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           BUILD_COMMIT_SHA: ${{ steps.version.outputs.sha }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: ./gradlew :app:testDebugUnitTest --stacktrace --no-daemon
 
       - name: Build Debug APK
@@ -97,6 +108,7 @@ jobs:
           APP_VERSION_NAME: ${{ steps.version.outputs.name }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           BUILD_COMMIT_SHA: ${{ steps.version.outputs.sha }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
 
       - name: Upload Debug APK artifact
