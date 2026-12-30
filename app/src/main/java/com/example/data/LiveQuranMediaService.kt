@@ -159,16 +159,24 @@ object LiveQuranMediaService {
     }.getOrNull()
 
     fun encodeHttpsUrl(raw: String): String? {
-        if (!raw.startsWith("https://")) return null
+        val cleaned = raw.trim()
+        if (!cleaned.startsWith("https://")) return null
         return runCatching {
-            val uri = URI(raw.replace(" ", "%20"))
-            val scheme = uri.scheme ?: return null
-            val auth = uri.rawAuthority ?: return null
-            val encodedPath = uri.path.orEmpty().split("/").joinToString("/") { segment ->
-                if (segment.isEmpty()) "" else URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
+            val withoutScheme = cleaned.removePrefix("https://")
+            val slashIdx = withoutScheme.indexOf('/')
+            if (slashIdx == -1) return cleaned
+            val authority = withoutScheme.substring(0, slashIdx)
+            val rest = withoutScheme.substring(slashIdx + 1)
+            val qIdx = rest.indexOf('?')
+            val rawPath = if (qIdx >= 0) rest.substring(0, qIdx) else rest
+            val rawQuery = if (qIdx >= 0) rest.substring(qIdx) else ""
+            val safePath = rawPath.split('/').joinToString("/") { seg ->
+                if (seg.isEmpty()) "" else {
+                    val decoded = runCatching { java.net.URLDecoder.decode(seg, "UTF-8") }.getOrDefault(seg)
+                    URLEncoder.encode(decoded, "UTF-8").replace("+", "%20")
+                }
             }
-            val q = uri.rawQuery?.let { "?$it" }.orEmpty()
-            "$scheme://$auth$encodedPath$q"
+            "https://$authority/$safePath$rawQuery"
         }.getOrNull()
     }
 }

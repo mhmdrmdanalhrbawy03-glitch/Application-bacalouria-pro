@@ -177,7 +177,7 @@ fun HomeScreen(
     var prayerSettings by remember(context) { mutableStateOf(PrayerPrefs.load(context)) }
     var khatmState by remember(context) { mutableStateOf(KhatmTrackerPrefs.load(context)) }
     var ibadahState by remember(context) { mutableStateOf(DailyIbadahTrackerPrefs.load(context)) }
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var resumeTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -185,29 +185,20 @@ fun HomeScreen(
                 prayerSettings = PrayerPrefs.load(context)
                 khatmState = KhatmTrackerPrefs.load(context)
                 ibadahState = DailyIbadahTrackerPrefs.load(context)
+                resumeTick = System.currentTimeMillis()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(1000L)
-        }
-    }
-
-    val hijriDate = remember(nowMillis / 60_000L) { HijriDateHelper.formatTodayHijri(nowMillis) }
-    val gregorianDate = remember(nowMillis / 60_000L) { HijriDateHelper.formatTodayGregorian(nowMillis) }
-    val dailyAyah = remember(nowMillis / 60_000L) { DailyAyahCatalog.ayahOfDay(nowMillis) }
+    val hijriDate = remember(resumeTick / 60_000L) { HijriDateHelper.formatTodayHijri(resumeTick) }
+    val gregorianDate = remember(resumeTick / 60_000L) { HijriDateHelper.formatTodayGregorian(resumeTick) }
+    val dailyAyah = remember(resumeTick / 60_000L) { DailyAyahCatalog.ayahOfDay(resumeTick) }
     val timeFmt = remember { SimpleDateFormat("hh:mm", Locale.US) }
 
-    val todayTimes = remember(nowMillis / 60_000L, prayerSettings) {
-        PrayerTimesCalculator.calculate(prayerSettings.effectiveLat, prayerSettings.effectiveLng, prayerSettings.method)
-    }
-    val nextPrayerInfo = remember(nowMillis / 1000L, prayerSettings) {
-        PrayerTimesCalculator.nextObligatoryPrayer(nowMillis, prayerSettings.effectiveLat, prayerSettings.effectiveLng, prayerSettings.method)
+    val nextPrayerInfo = remember(resumeTick / 60_000L, prayerSettings) {
+        PrayerTimesCalculator.nextObligatoryPrayer(resumeTick, prayerSettings.effectiveLat, prayerSettings.effectiveLng, prayerSettings.method)
     }
 
     val isStaff = userRole == AppRoles.ROLE_OWNER || userRole == AppRoles.ROLE_ADMIN
@@ -369,61 +360,11 @@ fun HomeScreen(
                         }
                     }
 
-                    // Next Prayer Countdown Glass Card
-                    Surface(
-                        onClick = onOpenPrayerAndAdhan,
-                        shape = RoundedCornerShape(22.dp),
-                        color = Color.Black.copy(alpha = 0.28f),
-                        border = BorderStroke(1.dp, Amber500.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    AnimatedAdhanBell(size = 16.dp, tint = Amber500, active = nextPrayerInfo.remainingMillis <= 30 * 60_000L)
-                                    Text("الصلاة القادمة • ${prayerSettings.locationLabelAr}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(nextPrayerInfo.type.labelAr, fontFamily = AmiriFontFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Amber500)
-                                    Text(timeFmt.format(Date(nextPrayerInfo.triggerMillis)), style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("المتبقي", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.78f))
-                                Text(formatCountdown(nextPrayerInfo.remainingMillis), fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-                        }
-                    }
-
-                    // 5-Prayer Luminous Timeline Strip
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val dailyFive = listOf(PrayerType.FAJR, PrayerType.DHUHR, PrayerType.ASR, PrayerType.MAGHRIB, PrayerType.ISHA)
-                        dailyFive.forEach { pType ->
-                            val isNext = pType == nextPrayerInfo.type
-                            val pTime = todayTimes.timeFor(pType).takeIf { it > 0L } ?: nowMillis
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isNext) Amber500 else Color.White.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, if (isNext) Amber500 else Color.White.copy(alpha = 0.16f)),
-                                modifier = Modifier.weight(1f).clickable { onOpenPrayerAndAdhan() }
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(pType.labelAr, style = MaterialTheme.typography.labelSmall, fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium, color = if (isNext) Sapphire900 else Color.White)
-                                    Text(timeFmt.format(Date(pTime)), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isNext) Sapphire900 else Amber500)
-                                }
-                            }
-                        }
-                    }
+                    LiveNextPrayerAndTimelineSection(
+                        prayerSettings = prayerSettings,
+                        timeFmt = timeFmt,
+                        onOpenPrayerAndAdhan = onOpenPrayerAndAdhan
+                    )
                 }
             }
         }
@@ -957,6 +898,82 @@ fun HomeScreen(
                         Icon(Icons.Rounded.Key, contentDescription = null, tint = Sapphire700)
                         Text("إدارة المنصة والمحتوى", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveNextPrayerAndTimelineSection(
+    prayerSettings: com.example.prayer.PrayerSettings,
+    timeFmt: SimpleDateFormat,
+    onOpenPrayerAndAdhan: () -> Unit
+) {
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    val todayTimes = remember(nowMillis / 60_000L, prayerSettings) {
+        PrayerTimesCalculator.calculate(prayerSettings.effectiveLat, prayerSettings.effectiveLng, prayerSettings.method)
+    }
+    val nextPrayerInfo = remember(nowMillis / 1000L, prayerSettings) {
+        PrayerTimesCalculator.nextObligatoryPrayer(nowMillis, prayerSettings.effectiveLat, prayerSettings.effectiveLng, prayerSettings.method)
+    }
+
+    Surface(
+        onClick = onOpenPrayerAndAdhan,
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Black.copy(alpha = 0.28f),
+        border = BorderStroke(1.dp, Amber500.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AnimatedAdhanBell(size = 16.dp, tint = Amber500, active = nextPrayerInfo.remainingMillis <= 30 * 60_000L)
+                    Text("الصلاة القادمة • ${prayerSettings.locationLabelAr}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(nextPrayerInfo.type.labelAr, fontFamily = AmiriFontFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Amber500)
+                    Text(timeFmt.format(Date(nextPrayerInfo.triggerMillis)), style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("المتبقي", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.78f))
+                Text(formatCountdown(nextPrayerInfo.remainingMillis), fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val dailyFive = remember { listOf(PrayerType.FAJR, PrayerType.DHUHR, PrayerType.ASR, PrayerType.MAGHRIB, PrayerType.ISHA) }
+        dailyFive.forEach { pType ->
+            val isNext = pType == nextPrayerInfo.type
+            val pTime = todayTimes.timeFor(pType).takeIf { it > 0L } ?: nowMillis
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (isNext) Amber500 else Color.White.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, if (isNext) Amber500 else Color.White.copy(alpha = 0.16f)),
+                modifier = Modifier.weight(1f).clickable { onOpenPrayerAndAdhan() }
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(pType.labelAr, style = MaterialTheme.typography.labelSmall, fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium, color = if (isNext) Sapphire900 else Color.White)
+                    Text(timeFmt.format(Date(pTime)), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isNext) Sapphire900 else Amber500)
                 }
             }
         }

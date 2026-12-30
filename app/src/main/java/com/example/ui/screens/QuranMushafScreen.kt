@@ -95,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.data.AudioDownloadState
@@ -103,6 +104,7 @@ import com.example.data.QuranAyah
 import com.example.data.QuranBookmark
 import com.example.data.QuranJuzEntry
 import com.example.data.QuranOfflineManager
+import com.example.data.QuranPageAyah
 import com.example.data.QuranReciter
 import com.example.data.QuranReciters
 import com.example.data.QuranReferenceData
@@ -149,6 +151,10 @@ fun QuranMushafScreen(
     var showReciterSheet by remember { mutableStateOf(false) }
     var showDownloadsSheet by remember { mutableStateOf(false) }
     var showTafsirInline by remember { mutableStateOf(QuranRepository.getShowTafsirInline(context)) }
+    var readerViewMode by remember { mutableIntStateOf(QuranRepository.getReaderViewMode(context)) } // 0=continuous, 1=pages_604, 2=cards
+    var showFullMushafPages by remember { mutableStateOf(false) }
+    var fullMushafPage by remember { mutableIntStateOf(QuranRepository.getLastMushafPage(context)) }
+    var inspectedPageAyah by remember { mutableStateOf<QuranPageAyah?>(null) }
     var playingGlobalAyah by remember { mutableIntStateOf(0) }
     var directoryMode by remember { mutableIntStateOf(0) } // 0=Surahs, 1=30-Juz Index, 2=Tajweed Rules
     var silentMushafMode by remember { mutableStateOf(false) }
@@ -182,6 +188,7 @@ fun QuranMushafScreen(
     var isBuffering by remember { mutableStateOf(false) }
     var playingSurahNumber by remember { mutableIntStateOf(0) }
     var playingFromOffline by remember { mutableStateOf(false) }
+    var pendingFallbackUrls by remember { mutableStateOf<List<String>>(emptyList()) }
     var currentPosMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
 
@@ -192,6 +199,19 @@ fun QuranMushafScreen(
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                val nextUrl = pendingFallbackUrls.firstOrNull()
+                if (nextUrl != null) {
+                    pendingFallbackUrls = pendingFallbackUrls.drop(1)
+                    exoPlayer.setMediaItem(MediaItem.fromUri(nextUrl))
+                    exoPlayer.prepare()
+                    exoPlayer.play()
+                } else {
+                    isPlaying = false
+                    isBuffering = false
+                    onFeedback("تعذّر تشغيل التلاوة حالياً، جرّب قارئاً آخر أو تحقق من الإنترنت.")
                 }
             }
         }
@@ -256,6 +276,11 @@ fun QuranMushafScreen(
             playingGlobalAyah = 0
             playingSurahNumber = summary.number
             playingFromOffline = isLocal
+            pendingFallbackUrls = if (isLocal) {
+                emptyList()
+            } else {
+                QuranReciters.fullSurahCandidateUrls(reciter, summary.number).drop(1)
+            }
             exoPlayer.setMediaItem(MediaItem.fromUri(playableUri))
             exoPlayer.prepare()
             exoPlayer.play()
@@ -269,6 +294,21 @@ fun QuranMushafScreen(
             val ayahUrl = QuranReciters.singleAyahAudioUrl(reciter, ayah.globalNumber)
             playingGlobalAyah = ayah.globalNumber
             playingFromOffline = false
+            pendingFallbackUrls = emptyList()
+            exoPlayer.setMediaItem(MediaItem.fromUri(ayahUrl))
+            exoPlayer.prepare()
+            exoPlayer.play()
+        }
+    }
+
+    val playGlobalAyahById: (Int, QuranReciter) -> Unit = { globalNumber, reciter ->
+        if (playingGlobalAyah == globalNumber && exoPlayer.isPlaying) {
+            exoPlayer.pause()
+        } else {
+            val ayahUrl = QuranReciters.singleAyahAudioUrl(reciter, globalNumber)
+            playingGlobalAyah = globalNumber
+            playingFromOffline = false
+            pendingFallbackUrls = emptyList()
             exoPlayer.setMediaItem(MediaItem.fromUri(ayahUrl))
             exoPlayer.prepare()
             exoPlayer.play()
@@ -354,7 +394,242 @@ fun QuranMushafScreen(
     }
 
     val activeSurah = selectedSurah
-    if (activeSurah != null) {
+    if (showFullMushafPages) {
+        BackHandler {
+            showFullMushafPages = false
+            inspectedPageAyah = null
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            Surface(color = Sapphire800, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { showFullMushafPages = false }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "العودة", tint = Color.White)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "المصحف المدني الكامل",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Amber500
+                        )
+                        Text(
+                            text = "صفحة ${QuranRepository.toArabicDigits(fullMushafPage)} من ٦٠٤ • اسحب يميناً أو يساراً",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.82f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = {
+                        fontSizeSp = (fontSizeSp - 2).coerceAtLeast(18)
+                        QuranRepository.saveFontSize(context, fontSizeSp)
+                    }) {
+                        Icon(Icons.Rounded.TextDecrease, contentDescription = "تصغير الخط", tint = Color.White)
+                    }
+                    IconButton(onClick = {
+                        fontSizeSp = (fontSizeSp + 2).coerceAtMost(36)
+                        QuranRepository.saveFontSize(context, fontSizeSp)
+                    }) {
+                        Icon(Icons.Rounded.TextIncrease, contentDescription = "تكبير الخط", tint = Color.White)
+                    }
+                    IconButton(onClick = { showReciterSheet = true }) {
+                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = "اختيار القارئ", tint = Amber500)
+                    }
+                }
+            }
+
+            MadaniFullPagesBrowser(
+                initialPage = fullMushafPage,
+                fontSizeSp = fontSizeSp,
+                bookmark = bookmark,
+                onPageChanged = { page -> fullMushafPage = page },
+                onAyahTap = { pageAyah -> inspectedPageAyah = pageAyah },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        inspectedPageAyah?.let { pAyah ->
+            var loadedTafsir by remember(pAyah.globalNumber, tafsirEdition) { mutableStateOf("") }
+            var loadingTafsir by remember(pAyah.globalNumber, tafsirEdition) { mutableStateOf(true) }
+            LaunchedEffect(pAyah.globalNumber, tafsirEdition) {
+                loadingTafsir = true
+                loadedTafsir = QuranRepository.fetchSingleAyahTafsir(context, pAyah.globalNumber, tafsirEdition)
+                loadingTafsir = false
+            }
+            val isPlayingPageAyah = isPlaying && playingGlobalAyah == pAyah.globalNumber
+            ModalBottomSheet(
+                onDismissRequest = { inspectedPageAyah = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${pAyah.surahNameAr} — الآية ${QuranRepository.toArabicDigits(pAyah.numberInSurah)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Surface(
+                            onClick = { playGlobalAyahById(pAyah.globalNumber, selectedReciter) },
+                            shape = RoundedCornerShape(50),
+                            color = if (isPlayingPageAyah) Amber600 else Sapphire900
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (isPlayingPageAyah) Icons.Rounded.Pause else Icons.Rounded.VolumeUp,
+                                    contentDescription = "تشغيل الآية",
+                                    tint = if (isPlayingPageAyah) Sapphire900 else Amber500,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isPlayingPageAyah) "إيقاف" else "سماع الآية",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isPlayingPageAyah) Sapphire900 else Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = pAyah.textUthmani,
+                        fontFamily = AmiriFontFamily,
+                        fontSize = 23.sp,
+                        lineHeight = 42.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuranTafsirEdition.entries.forEach { ed ->
+                            FilterChip(
+                                selected = tafsirEdition == ed,
+                                onClick = {
+                                    tafsirEdition = ed
+                                    QuranRepository.saveTafsirEdition(context, ed)
+                                },
+                                label = { Text(ed.labelAr) }
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(tafsirEdition.labelAr, style = MaterialTheme.typography.labelLarge, color = Teal600, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            when {
+                                loadingTafsir -> Text("جاري تحميل التفسير...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                loadedTafsir.isNotBlank() -> Text(loadedTafsir, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                else -> Text("تعذّر تحميل التفسير حالياً، تحقق من الإنترنت.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            inspectedPageAyah = null
+                            showFullMushafPages = false
+                            onAskAiAboutAyah(pAyah.surahNameAr, pAyah.numberInSurah, pAyah.textUthmani)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Sapphire900, contentColor = Amber500),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("تدبّر وتفسير أعمق بالمساعد الذكي", fontWeight = FontWeight.Bold)
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                QuranRepository.saveBookmark(context, pAyah.surahNumber, pAyah.surahNameAr, pAyah.numberInSurah)
+                                bookmark = QuranBookmark(pAyah.surahNumber, pAyah.surahNameAr, pAyah.numberInSurah)
+                                inspectedPageAyah = null
+                                onFeedback("تم حفظ العلامة عند ${pAyah.surahNameAr} آية ${pAyah.numberInSurah}")
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Teal600),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("علامة")
+                        }
+                        Button(
+                            onClick = {
+                                clipboard.setText(AnnotatedString("${pAyah.textUthmani} [${pAyah.surahNameAr}: ${pAyah.numberInSurah}]"))
+                                inspectedPageAyah = null
+                                onFeedback("تم نسخ الآية الكريمة.")
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Sapphire700),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("نسخ")
+                        }
+                        Button(
+                            onClick = {
+                                val textToShare = buildString {
+                                    appendLine("﴿ ${pAyah.textUthmani} ﴾")
+                                    appendLine("[${pAyah.surahNameAr} : ${pAyah.numberInSurah}]")
+                                    if (loadedTafsir.isNotBlank()) {
+                                        appendLine()
+                                        appendLine("${tafsirEdition.labelAr}: $loadedTafsir")
+                                    }
+                                    append("\n— تطبيق نور القرآن")
+                                }
+                                runCatching {
+                                    context.startActivity(
+                                        Intent.createChooser(
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, textToShare)
+                                            },
+                                            "مشاركة الآية الكريمة"
+                                        )
+                                    )
+                                }
+                                inspectedPageAyah = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Amber600, contentColor = Sapphire900),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("مشاركة")
+                        }
+                    }
+                }
+            }
+        }
+    } else if (activeSurah != null) {
         BackHandler {
             selectedSurah = null
             activeJuzHint = null
@@ -409,7 +684,7 @@ fun QuranMushafScreen(
                 }
             }
 
-            // Dual Tafsir, Silent Mushaf (Hifz) & Bookmark Toolbar
+            // Reader Mode, Tafsir, Silent Mushaf (Hifz) & Bookmark Toolbar
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -418,6 +693,56 @@ fun QuranMushafScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                item {
+                    FilterChip(
+                        selected = readerViewMode == 0 && !hifzMaskMode,
+                        onClick = {
+                            readerViewMode = 0
+                            hifzMaskMode = false
+                            showTafsirInline = false
+                            QuranRepository.saveReaderViewMode(context, 0)
+                            QuranRepository.saveShowTafsirInline(context, false)
+                        },
+                        label = { Text("مصحف متصل") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Sapphire900,
+                            selectedLabelColor = Amber500
+                        ),
+                        modifier = Modifier.testTag("reader_mode_continuous_chip")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            val firstPage = surahContent?.ayahs?.firstOrNull()?.page
+                                ?: QuranRepository.getLastMushafPage(context)
+                            fullMushafPage = firstPage
+                            showFullMushafPages = true
+                        },
+                        label = { Text("صفحات ٦٠٤") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Amber500.copy(alpha = 0.14f),
+                            labelColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.testTag("reader_mode_pages_chip")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = readerViewMode == 2 || showTafsirInline || hifzMaskMode,
+                        onClick = {
+                            readerViewMode = 2
+                            QuranRepository.saveReaderViewMode(context, 2)
+                        },
+                        label = { Text("آية بآية") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Teal600,
+                            selectedLabelColor = Color.White
+                        ),
+                        modifier = Modifier.testTag("reader_mode_cards_chip")
+                    )
+                }
                 item {
                     FilterChip(
                         selected = silentMushafMode,
@@ -572,6 +897,20 @@ fun QuranMushafScreen(
 
                     else -> {
                         val content = surahContent ?: return@Box
+                        val useContinuousMadani = readerViewMode == 0 && !hifzMaskMode && !showTafsirInline
+                        if (useContinuousMadani) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                MadaniSurahContinuousView(
+                                    summary = activeSurah,
+                                    ayahs = content.ayahs,
+                                    fontSizeSp = fontSizeSp,
+                                    bookmark = bookmark,
+                                    playingGlobalAyah = playingGlobalAyah,
+                                    isPlaying = isPlaying,
+                                    onAyahClick = { ayah -> inspectedAyah = ayah }
+                                )
+                            }
+                        } else {
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -764,6 +1103,7 @@ fun QuranMushafScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1102,6 +1442,45 @@ fun QuranMushafScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                fullMushafPage = QuranRepository.getLastMushafPage(context)
+                                showFullMushafPages = true
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = Amber500,
+                            modifier = Modifier.fillMaxWidth().testTag("open_full_madani_mushaf_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = Sapphire900, modifier = Modifier.size(22.dp))
+                                    Column {
+                                        Text(
+                                            text = "المصحف المدني الكامل (٦٠٤ صفحة)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Sapphire900
+                                        )
+                                        Text(
+                                            text = "قراءة متصلة بدون تقطيع • آخر صفحة: ${QuranRepository.toArabicDigits(fullMushafPage)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Sapphire900.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "افتح",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Sapphire900
+                                )
                             }
                         }
 

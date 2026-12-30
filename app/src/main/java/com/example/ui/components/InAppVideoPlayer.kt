@@ -76,7 +76,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.example.data.VideoLesson
 import com.example.data.VideoSourceType
@@ -442,18 +444,26 @@ private fun NativeExoVideoPlayer(
     var errorText by remember(key) { mutableStateOf<String?>(null) }
 
     val exoPlayer = remember(key) {
-        ExoPlayer.Builder(context).build().apply {
-            val isHls = url.lowercase(Locale.US).contains(".m3u8")
-            val mediaItem = MediaItem.Builder()
-                .setUri(url)
-                .apply {
-                    if (isHls) setMimeType(MimeTypes.APPLICATION_M3U8)
-                }
-                .build()
-            setMediaItem(mediaItem)
-            playWhenReady = true
-            prepare()
-        }
+        val dataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Linux; Android) NoorAlQuran")
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+            .setAllowCrossProtocolRedirects(true)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .build()
+            .apply {
+                val isHls = url.lowercase(Locale.US).contains(".m3u8")
+                val mediaItem = MediaItem.Builder()
+                    .setUri(url)
+                    .apply {
+                        if (isHls) setMimeType(MimeTypes.APPLICATION_M3U8)
+                    }
+                    .build()
+                setMediaItem(mediaItem)
+                playWhenReady = true
+                prepare()
+            }
     }
 
     DisposableEffect(exoPlayer, playbackSpeed) {
@@ -470,7 +480,7 @@ private fun NativeExoVideoPlayer(
 
             override fun onPlayerError(error: PlaybackException) {
                 isBuffering = false
-                errorText = "تعذّر تشغيل الفيديو داخل المشغل (${error.errorCodeName}). تأكد من أن الرابط مباشر ومتاح."
+                errorText = "تعذّر تشغيل هذا المقطع حالياً. تحقق من اتصال الإنترنت واضغط إعادة المحاولة."
             }
         }
         val lifecycleObserver = LifecycleEventObserver { _, event ->
