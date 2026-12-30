@@ -81,6 +81,11 @@ import java.util.Locale
  * 0 = حاسبة الزكاة (Live Nisab & 2.5% calculation)
  * 1 = التقويم الهجري والمناسبات
  * 2 = أقرب المساجد (Real Maps intent from GPS/city)
+ * 3 = حاسبة المواريث الشرعية
+ * 4 = زكاة الفطر والفدية والكفارة
+ * 5 = متتبع قضاء الصلوات والصيام
+ * 6 = دليل ومناسك الحج والعمرة
+ * 7 = جوامع الدعاء
  */
 @Composable
 fun IslamicToolsScreen(
@@ -90,8 +95,8 @@ fun IslamicToolsScreen(
     onFeedback: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
-    var activeTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
-    LaunchedEffect(initialTab) { activeTab = initialTab.coerceIn(0, 2) }
+    var activeTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 7)) }
+    LaunchedEffect(initialTab) { activeTab = initialTab.coerceIn(0, 7) }
 
     BackHandler { onBack() }
 
@@ -141,19 +146,26 @@ fun IslamicToolsScreen(
                                 color = Amber500
                             )
                             Text(
-                                text = "حاسبة الزكاة • التقويم الهجري والمناسبات • أقرب المساجد",
+                                text = "الزكاة • المواريث • الفوائت • الحج والعمرة • جوامع الدعاء • المساجد",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.82f)
                             )
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf(
-                            0 to "حاسبة الزكاة",
-                            1 to "التقويم الهجري",
-                            2 to "أقرب المساجد"
-                        ).forEach { (idx, label) ->
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        items(
+                            listOf(
+                                0 to "حاسبة الزكاة",
+                                1 to "التقويم الهجري",
+                                2 to "أقرب المساجد",
+                                3 to "المواريث",
+                                4 to "الفطر والفدية",
+                                5 to "قضاء الفوائت",
+                                6 to "الحج والعمرة",
+                                7 to "جوامع الدعاء"
+                            )
+                        ) { (idx, label) ->
                             val sel = activeTab == idx
                             FilterChip(
                                 selected = sel,
@@ -171,7 +183,7 @@ fun IslamicToolsScreen(
                                     borderColor = Color.White.copy(alpha = 0.25f),
                                     selectedBorderColor = Amber500
                                 ),
-                                modifier = Modifier.weight(1f).testTag("tools_tab_$idx")
+                                modifier = Modifier.testTag("tools_tab_$idx")
                             )
                         }
                     }
@@ -203,6 +215,11 @@ fun IslamicToolsScreen(
                     }
                 }
             )
+            3 -> InheritanceCalculatorTab()
+            4 -> FidyahKaffarahTab()
+            5 -> MissedWorshipTrackerTab(onFeedback = onFeedback)
+            6 -> HajjAndUmrahTab(onFeedback = onFeedback)
+            7 -> QuranicDuasTab(onFeedback = onFeedback)
         }
     }
 }

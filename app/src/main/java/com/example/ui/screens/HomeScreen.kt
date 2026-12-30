@@ -26,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import android.content.Intent
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -45,9 +48,11 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -92,6 +97,7 @@ import com.example.data.BuiltInQuranContent
 import com.example.data.Course
 import com.example.data.CourseEnrollment
 import com.example.data.DailyIbadahTrackerPrefs
+import com.example.data.DailySunnahCatalog
 import com.example.data.GalleryPhoto
 import com.example.data.InteractiveExam
 import com.example.data.MushafPreferences
@@ -114,6 +120,7 @@ import com.example.ui.components.FloatingGoldenStars
 import com.example.ui.components.HijriDateHelper
 import com.example.ui.components.IslamicGeometricOverlay
 import com.example.ui.components.KhatmTrackerPrefs
+import com.example.ui.components.PoweredByWhatsAppFooter
 import com.example.ui.components.TopSectionHeader
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
@@ -228,7 +235,11 @@ fun HomeScreen(
             HubTile("الصلاة", Icons.Rounded.SelfImprovement, Color(0xFF2E6B5E), "hub_prayer_guide") { onOpenLibraryTab(4) },
             HubTile("الزكاة", Icons.Rounded.Calculate, Color(0xFF0E6B5E), "hub_zakat") { onOpenToolsTab(0) },
             HubTile("التقويم", Icons.Rounded.CalendarMonth, Color(0xFF6E5322), "hub_calendar") { onOpenToolsTab(1) },
-            HubTile("المساجد", Icons.Rounded.Mosque, Color(0xFF184F63), "hub_mosques") { onOpenToolsTab(2) }
+            HubTile("المساجد", Icons.Rounded.Mosque, Color(0xFF184F63), "hub_mosques") { onOpenToolsTab(2) },
+            HubTile("المواريث", Icons.Rounded.Balance, Color(0xFF7A4B1E), "hub_inheritance") { onOpenToolsTab(3) },
+            HubTile("الفوائت", Icons.Rounded.HistoryEdu, Color(0xFF285943), "hub_missed") { onOpenToolsTab(5) },
+            HubTile("الحج والعمرة", Icons.Rounded.Mosque, Color(0xFF9C6F19), "hub_hajj") { onOpenToolsTab(6) },
+            HubTile("الدعاء", Icons.Rounded.VolunteerActivism, Color(0xFF5D3A6E), "hub_duas") { onOpenToolsTab(7) }
         )
     }
 
@@ -1015,6 +1026,69 @@ fun HomeScreen(
             }
         }
 
+        // Daily Sunnah Card
+        item {
+            val dailySunnah = remember(resumeTick / 60_000L) { DailySunnahCatalog.sunnahOfDay(resumeTick) }
+            Spacer(modifier = Modifier.height(16.dp))
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, Teal600.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 860.dp)
+                    .padding(horizontal = 16.dp)
+                    .testTag("home_daily_sunnah_card")
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Teal600.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Spa, contentDescription = null, tint = Teal600, modifier = Modifier.size(22.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "سُنة نبوية اليوم: ${dailySunnah.titleAr}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            dailySunnah.descriptionAr,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            dailySunnah.referenceAr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Teal600,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    IconButton(onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "سُنة اليوم: ${dailySunnah.titleAr}\n${dailySunnah.descriptionAr}\n(${dailySunnah.referenceAr})\n\n— تطبيق نور القرآن"
+                            )
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(send, "مشاركة سُنة اليوم")) }
+                    }) {
+                        Icon(Icons.Rounded.Share, contentDescription = "مشاركة سنة اليوم", tint = Amber600)
+                    }
+                }
+            }
+        }
+
         // Admin Shortcut (Staff only)
         if (isStaff) {
             item {
@@ -1031,6 +1105,14 @@ fun HomeScreen(
                         Text("إدارة المنصة والمحتوى", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
+            }
+        }
+
+        // Branded Developer Credit Footer (opens WhatsApp 01500492203)
+        item {
+            Spacer(modifier = Modifier.height(18.dp))
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                PoweredByWhatsAppFooter()
             }
         }
     }

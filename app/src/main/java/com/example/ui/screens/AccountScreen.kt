@@ -76,6 +76,7 @@ import com.example.ui.components.AnimatedAuraIconBadge
 import com.example.ui.components.AnimatedCrescentGlow
 import com.example.ui.components.FloatingGoldenStars
 import com.example.ui.components.KhatmTrackerPrefs
+import com.example.ui.components.PoweredByWhatsAppFooter
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
 import com.example.ui.theme.AmiriFontFamily
@@ -456,6 +457,8 @@ fun AccountScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(modifier = Modifier.height(10.dp))
+                PoweredByWhatsAppFooter()
             }
         }
     }
