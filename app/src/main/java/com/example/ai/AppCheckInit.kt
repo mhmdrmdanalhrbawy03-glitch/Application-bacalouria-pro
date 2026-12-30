@@ -17,6 +17,15 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+/**
+ * توكن App Check ثابت لنسخ التطوير اللي بتتبني على السيرفر.
+ * من غير تثبيته، كل نسخة debug بتولّد توكن عشوائي جديد مش مسجّل في Firebase،
+ * فالخدمة بترفض الطلب ورسالتها "Firebase App Check token is invalid".
+ * لازم نفس القيمة دي تتسجل مرة واحدة في Firebase: App Check ← Apps ← Manage debug tokens.
+ * لو اتسربت، امسحها من الكونسول وغيّر القيمة هنا.
+ */
+private const val CI_DEBUG_TOKEN = "792c5f06-78c3-4998-afac-97e99cf91124"
+
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         // 1. Ensure FirebaseApp is initialized before App Check
@@ -25,8 +34,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
 
         if (BuildConfig.DEBUG) {
-            // 2. Debug: Read debug token from launch Intent extra
+            // 2. Debug: launch Intent extra أولاً، وبعده التوكن الثابت بتاع نسخ CI
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+                ?.takeIf { it.isNotBlank() }
+                ?: CI_DEBUG_TOKEN
 
             if (!debugToken.isNullOrEmpty()) {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
