@@ -17,6 +17,7 @@ android {
     val ciVersionName = (System.getenv("APP_VERSION_NAME") ?: "1.0").trim().ifBlank { "1.0" }
     val ciGitHubRepo = (System.getenv("GITHUB_REPOSITORY") ?: "").trim().replace("\"", "")
     val ciCommitSha = (System.getenv("BUILD_COMMIT_SHA") ?: "").trim().take(12).replace("\"", "")
+    val ciGeminiKey = (System.getenv("GEMINI_API_KEY") ?: "").trim().replace("\"", "").replace("\\", "")
 
     applicationId = "com.aistudio.manaracademy.rkpvtn"
     minSdk = 24
@@ -26,6 +27,7 @@ android {
 
     buildConfigField("String", "GITHUB_REPOSITORY", "\"$ciGitHubRepo\"")
     buildConfigField("String", "BUILD_COMMIT_SHA", "\"$ciCommitSha\"")
+    buildConfigField("String", "GEMINI_API_KEY", "\"$ciGeminiKey\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
