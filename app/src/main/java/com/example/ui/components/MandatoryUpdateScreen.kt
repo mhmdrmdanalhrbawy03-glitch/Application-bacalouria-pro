@@ -124,9 +124,29 @@ fun MandatoryUpdateScreen(
                     val apk = downloadedApk
                     if (apk != null && InAppDownloadManager.canInstallPackages(context)) {
                         waitingForInstallPermission = false
+                        installError = null
                         UpdateInstallTracker.markInstallerLaunched(context, effectiveReleaseKey, config.latestVersionName)
                         InAppDownloadManager.launchApkInstaller(context, apk).onFailure { err ->
                             installError = err.localizedMessage ?: "تعذّر تشغيل المثبت."
+                        }
+                    }
+                } else if (downloadedApk != null && downloadState is DownloadState.Completed) {
+                    // User returned from installer without version changing -> give clear actionable hint
+                    val apk = downloadedApk!!
+                    when (val check = InAppDownloadManager.validateApkForInPlaceUpdate(context, apk)) {
+                        is ApkValidationResult.Invalid -> {
+                            if (check.reasonAr.contains("مثبّت لديك بالفعل") || check.reasonAr.contains("إصدار أحدث بالفعل")) {
+                                UpdateInstallTracker.markReleaseAlreadyInstalled(context, effectiveReleaseKey)
+                                onInstalledConfirmed?.invoke()
+                                onRecheck?.invoke()
+                            } else {
+                                installError = check.reasonAr
+                            }
+                        }
+                        is ApkValidationResult.Ready -> {
+                            if (installError == null) {
+                                installError = "لم يكتمل التثبيت بعد. اضغط «تثبيت التحديث الآن» وأكمل التثبيت، أو تأكد من توفّر مساحة كافية على الهاتف."
+                            }
                         }
                     }
                 }
@@ -162,12 +182,15 @@ fun MandatoryUpdateScreen(
                             }
                             is ApkValidationResult.Ready -> {
                                 if (InAppDownloadManager.canInstallPackages(context)) {
+                                    waitingForInstallPermission = false
                                     UpdateInstallTracker.markInstallerLaunched(context, effectiveReleaseKey, config.latestVersionName)
                                     InAppDownloadManager.launchApkInstaller(context, state.file).onFailure { err ->
                                         installError = err.localizedMessage ?: "تعذّر فتح مثبت التطبيق."
                                     }
                                 } else {
                                     waitingForInstallPermission = true
+                                    installError = "اسمح أولاً بخيار «تثبيت التطبيقات غير المعروفة» لنور القرآن ثم عد للتطبيق وسيبدأ التثبيت فوراً."
+                                    InAppDownloadManager.openInstallPermissionSettings(context)
                                 }
                             }
                         }

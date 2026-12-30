@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -173,7 +174,11 @@ object InAppDownloadManager {
             emit(DownloadState.Failed("رابط التحديث غير صالح — يجب أن يبدأ بـ https://"))
             return@flow
         }
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val dir = File(context.filesDir, "updates").apply { mkdirs() }
+        // Clean older APK copies so disk stays tidy
+        dir.listFiles()?.forEach { old ->
+            if (old.isFile && old.name != "noor-alquran-update.apk") runCatching { old.delete() }
+        }
         val target = File(dir, "noor-alquran-update.apk")
         emitAllDownload(url = url, destination = target, validateApk = true).collect { emit(it) }
     }.flowOn(Dispatchers.IO)
@@ -227,16 +232,27 @@ object InAppDownloadManager {
                 }
             }
 
-            if (validateApk && !isValidApkFile(tempFile)) {
-                tempFile.delete()
-                emit(DownloadState.Failed("الملف الذي تم تنزيله ليس حزمة تطبيق (APK) صالحة. تأكد من وضع رابط تنزيل مباشر للـ APK."))
-                return@flow
+            if (validateApk) {
+                val contentType = responseContentTypeHint(tempFile)
+                if (contentType == "html") {
+                    tempFile.delete()
+                    emit(DownloadState.Failed("الرابط يُرجع صفحة ويب وليس ملف تحديث APK مباشراً. يرجى استخدام رابط تحميل مباشر."))
+                    return@flow
+                }
+                if (!isValidApkFile(tempFile)) {
+                    tempFile.delete()
+                    emit(DownloadState.Failed("الملف الذي تم تنزيله ليس حزمة تطبيق (APK) صالحة أو أن التنزيل لم يكتمل."))
+                    return@flow
+                }
             }
 
             if (destination.exists()) destination.delete()
             if (!tempFile.renameTo(destination)) {
                 tempFile.copyTo(destination, overwrite = true)
                 tempFile.delete()
+            }
+            if (validateApk) {
+                runCatching { destination.setReadable(true, false) }
             }
             emit(DownloadState.Completed(destination))
         } catch (e: Exception) {
@@ -245,14 +261,31 @@ object InAppDownloadManager {
         }
     }
 
+    private fun responseContentTypeHint(file: File): String = runCatching {
+        if (!file.exists() || file.length() == 0L) return "empty"
+        file.inputStream().use { stream ->
+            val buf = ByteArray(128)
+            val n = stream.read(buf)
+            if (n <= 0) return "empty"
+            val head = String(buf, 0, n, Charsets.UTF_8).trimStart().lowercase(Locale.US)
+            if (head.startsWith("<!doctype") || head.startsWith("<html") || head.startsWith("<?xml")) "html" else "bin"
+        }
+    }.getOrDefault("bin")
+
     private fun isValidApkFile(file: File): Boolean {
         if (!file.exists() || file.length() < 10_240L) return false
         return try {
+            // Confirm both ZIP header AND presence of AndroidManifest.xml inside the archive
             file.inputStream().use { stream ->
                 val header = ByteArray(4)
                 if (stream.read(header) < 4) return false
-                header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
-                    header[2] == 0x03.toByte() && header[3] == 0x04.toByte()
+                if (header[0] != 0x50.toByte() || header[1] != 0x4B.toByte() ||
+                    header[2] != 0x03.toByte() || header[3] != 0x04.toByte()
+                ) return false
+            }
+            java.util.zip.ZipFile(file).use { zip ->
+                zip.getEntry("AndroidManifest.xml") != null &&
+                    (zip.getEntry("classes.dex") != null || zip.getEntry("resources.arsc") != null)
             }
         } catch (_: Exception) {
             false
@@ -375,26 +408,62 @@ object InAppDownloadManager {
     }
 
     /**
-     * Launches Android's in-place package installer ("نسخة على نسخة") preserving all user data,
-     * downloaded Quran audio, bookmarks, and prayer settings.
+     * Launches Android's in-place package installer ("نسخة على نسخة") safely across Android 7–15
+     * without passing EXTRA_INSTALLER_PACKAGE_NAME (which causes some OEM installers to reject and
+     * silently bounce back to the app).
      */
-    fun launchApkInstaller(context: Context, apkFile: File): Result<Unit> = try {
-        val apkUri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(apkUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-            putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, context.packageName)
+    @Suppress("DEPRECATION")
+    fun launchApkInstaller(context: Context, apkFile: File): Result<Unit> {
+        if (!apkFile.exists() || !isValidApkFile(apkFile)) {
+            return Result.failure(IllegalStateException("ملف التحديث غير مكتمل أو تالف. يرجى إعادة التحميل."))
         }
-        context.startActivity(intent)
-        Result.success(Unit)
-    } catch (e: Exception) {
-        Result.failure(e)
+        return try {
+            val apkUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                clipData = ClipData.newRawUri("noor_update_apk", apkUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            }
+
+            val pm = context.packageManager
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(viewIntent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+            } else {
+                pm.queryIntentActivities(viewIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+            resolved.forEach { info ->
+                runCatching {
+                    context.grantUriPermission(
+                        info.activityInfo.packageName,
+                        apkUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+
+            try {
+                context.startActivity(viewIntent)
+            } catch (_: Exception) {
+                // Fallback for OEM ROMs expecting ACTION_INSTALL_PACKAGE
+                val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                    setDataAndType(apkUri, "application/vnd.android.package-archive")
+                    clipData = ClipData.newRawUri("noor_update_apk", apkUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                }
+                context.startActivity(installIntent)
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     fun openDownloadedFile(context: Context, file: File, fileType: String): Result<Unit> = try {

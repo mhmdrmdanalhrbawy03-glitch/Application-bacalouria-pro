@@ -141,6 +141,8 @@ fun PrayerAndAdhanScreen(
     var fullScreenReady by remember { mutableStateOf(AdhanAlarmScheduler.canUseFullScreenIntent(context)) }
     var exactAlarmReady by remember { mutableStateOf(AdhanAlarmScheduler.canScheduleExactAlarms(context)) }
     val playingVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
+    val adhanBuffering by AdhanAudioManager.isBuffering.collectAsState()
+    val adhanLastError by AdhanAudioManager.lastError.collectAsState()
 
     DisposableEffect(lifecycleOwner, context) {
         val obs = LifecycleEventObserver { _, event ->
@@ -665,20 +667,43 @@ fun PrayerAndAdhanScreen(
                             modifier = Modifier.fillMaxWidth().testTag("pick_regular_adhan_btn")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val regPlaying = playingVoiceId == regularVoice.id
+                                Surface(
+                                    onClick = {
+                                        AdhanAudioManager.playVoice(context, regularVoice, asAlarm = false, onError = onFeedback)
+                                    },
+                                    shape = CircleShape,
+                                    color = if (regPlaying) Amber600 else Sapphire900,
+                                    modifier = Modifier.size(48.dp).testTag("preview_regular_adhan_btn")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (regPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                            contentDescription = if (regPlaying) "إيقاف المعاينة" else "استماع لصوت المؤذن",
+                                            tint = if (regPlaying) Sapphire900 else Amber500,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("مؤذن الصلوات الأربع", style = MaterialTheme.typography.labelSmall, color = Teal600, fontWeight = FontWeight.Bold)
                                     Text(regularVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(
-                                        text = if (regularCached) "${regularVoice.mosqueOrCountryAr} • محفوظ بدون إنترنت" else regularVoice.mosqueOrCountryAr,
+                                        text = when {
+                                            regPlaying && adhanBuffering -> "جاري تشغيل صوت المؤذن..."
+                                            regPlaying -> "يُسمع الآن..."
+                                            regularCached -> "${regularVoice.mosqueOrCountryAr} • محفوظ بدون إنترنت"
+                                            else -> regularVoice.mosqueOrCountryAr
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (regularCached) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (regularCached || regPlaying) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Text("تغيير", style = MaterialTheme.typography.labelLarge, color = Amber600, fontWeight = FontWeight.Bold)
+                                Text("تغيير", style = MaterialTheme.typography.labelLarge, color = Amber600, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
                             }
                         }
 
@@ -693,20 +718,59 @@ fun PrayerAndAdhanScreen(
                             modifier = Modifier.fillMaxWidth().testTag("pick_fajr_adhan_btn")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val fajrPlaying = playingVoiceId == fajrVoice.id
+                                Surface(
+                                    onClick = {
+                                        AdhanAudioManager.playVoice(context, fajrVoice, asAlarm = false, onError = onFeedback)
+                                    },
+                                    shape = CircleShape,
+                                    color = if (fajrPlaying) Amber600 else Sapphire900,
+                                    modifier = Modifier.size(48.dp).testTag("preview_fajr_adhan_btn")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (fajrPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                            contentDescription = if (fajrPlaying) "إيقاف المعاينة" else "استماع لأذان الفجر",
+                                            tint = if (fajrPlaying) Sapphire900 else Amber500,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("مؤذن صلاة الفجر (الصلاة خير من النوم)", style = MaterialTheme.typography.labelSmall, color = Amber600, fontWeight = FontWeight.Bold)
                                     Text(fajrVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(
-                                        text = if (fajrCached) "${fajrVoice.mosqueOrCountryAr} • محفوظ بدون إنترنت" else fajrVoice.mosqueOrCountryAr,
+                                        text = when {
+                                            fajrPlaying && adhanBuffering -> "جاري تشغيل أذان الفجر..."
+                                            fajrPlaying -> "يُسمع الآن..."
+                                            fajrCached -> "${fajrVoice.mosqueOrCountryAr} • محفوظ بدون إنترنت"
+                                            else -> fajrVoice.mosqueOrCountryAr
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (fajrCached) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (fajrCached || fajrPlaying) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Text("تغيير", style = MaterialTheme.typography.labelLarge, color = Amber600, fontWeight = FontWeight.Bold)
+                                Text("تغيير", style = MaterialTheme.typography.labelLarge, color = Amber600, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
+                            }
+                        }
+
+                        if (!adhanLastError.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFFEF4444).copy(alpha = 0.1f),
+                                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = adhanLastError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
                             }
                         }
 
@@ -717,7 +781,7 @@ fun PrayerAndAdhanScreen(
                                     onFeedback("تم إيقاف الأذان.")
                                 } else {
                                     AdhanNotifier.triggerTestAdhan(context, nextPrayerStatic.type)
-                                    onFeedback("جاري عرض شاشة الأذان الكاملة...")
+                                    onFeedback("جاري عرض شاشة الأذان الكاملة وتشغيل الصوت...")
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(

@@ -4,6 +4,9 @@
         name="apk_updates"
         path="updates/" />
     <files-path
+        name="apk_updates_files"
+        path="updates/" />
+    <files-path
         name="study_materials"
         path="materials/" />
 </paths>

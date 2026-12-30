@@ -20,6 +20,28 @@ val AmiriFontFamily = FontFamily(
 )
 
 /**
+ * Bundled Google Font: Amiri Quran — authentic Uthmani Madani Mushaf script
+ * optimized for Quranic diacritics, stop marks, and ayah end signs.
+ */
+val AmiriQuranFontFamily = FontFamily(
+    Font(R.font.amiri_quran, FontWeight.Normal),
+    Font(R.font.amiri_quran, FontWeight.Medium),
+    Font(R.font.amiri_quran, FontWeight.SemiBold),
+    Font(R.font.amiri_quran, FontWeight.Bold)
+)
+
+/**
+ * Bundled Google Font: Scheherazade New — crisp high-readability Naskh typeface
+ * favored for extended Quran reading and diacritical clarity.
+ */
+val ScheherazadeFontFamily = FontFamily(
+    Font(R.font.scheherazade_new, FontWeight.Normal),
+    Font(R.font.scheherazade_new, FontWeight.Medium),
+    Font(R.font.scheherazade_new, FontWeight.SemiBold),
+    Font(R.font.scheherazade_new, FontWeight.Bold)
+)
+
+/**
  * Bundled Google Font: Cairo — modern geometric Arabic sans-serif typeface
  * ideal for crisp headings, buttons, navigation, and UI chrome.
  */

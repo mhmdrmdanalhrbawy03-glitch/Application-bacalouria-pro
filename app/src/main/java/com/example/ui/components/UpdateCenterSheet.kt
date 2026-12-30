@@ -208,6 +208,33 @@ fun UpdateCenterSheet(
                             else -> {}
                         }
 
+                        val completedFile = (downloadState as? DownloadState.Completed)?.file
+                        if (completedFile != null && completedFile.exists()) {
+                            Button(
+                                onClick = {
+                                    statusError = null
+                                    val releaseKey = (currentCheckState as? GitHubUpdateCheckResult.UpdateAvailable)
+                                        ?.let { UpdateInstallTracker.buildReleaseKey(it.config, it.tagName) }
+                                        ?: UpdateInstallTracker.buildReleaseKey(availableUpdate)
+                                    if (InAppDownloadManager.canInstallPackages(context)) {
+                                        UpdateInstallTracker.markInstallerLaunched(context, releaseKey, availableUpdate.latestVersionName)
+                                        InAppDownloadManager.launchApkInstaller(context, completedFile).onFailure {
+                                            statusError = it.localizedMessage ?: "تعذّر فتح المثبت."
+                                        }
+                                    } else {
+                                        statusError = "اسمح أولاً بخيار «تثبيت التطبيقات غير المعروفة» لنور القرآن ثم اضغط «تثبيت التحديث الآن»."
+                                        InAppDownloadManager.openInstallPermissionSettings(context)
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = Color.White),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("تثبيت التحديث الآن", fontWeight = FontWeight.Bold)
+                            }
+                        }
+
                         Button(
                             onClick = {
                                 statusError = null
@@ -234,6 +261,7 @@ fun UpdateCenterSheet(
                                                             statusError = it.localizedMessage ?: "تعذّر فتح المثبت."
                                                         }
                                                     } else {
+                                                        statusError = "اسمح أولاً بخيار «تثبيت التطبيقات غير المعروفة» لنور القرآن ثم عد واضغط «تثبيت التحديث الآن»."
                                                         InAppDownloadManager.openInstallPermissionSettings(context)
                                                     }
                                                 }
@@ -248,7 +276,7 @@ fun UpdateCenterSheet(
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("تحديث التطبيق الآن", fontWeight = FontWeight.Bold)
+                            Text(if (completedFile != null) "إعادة تحميل التحديث" else "تحديث التطبيق الآن", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

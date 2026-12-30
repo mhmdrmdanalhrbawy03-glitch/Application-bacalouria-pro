@@ -301,7 +301,14 @@ object AdhanNotifier {
     }
 
     fun triggerTestAdhan(context: Context, nextPrayer: PrayerType) {
-        postAdhanNotification(context, nextPrayer, playRealAdhan = true)
+        val settings = PrayerPrefs.load(context)
+        val voice = settings.voiceFor(nextPrayer)
+        postAdhanNotification(context, nextPrayer, playRealAdhan = false, settings = settings)
+        AdhanAudioManager.playVoice(
+            context = context.applicationContext,
+            voice = voice,
+            asAlarm = true
+        )
         openFullScreenAdhan(context, nextPrayer)
     }
 

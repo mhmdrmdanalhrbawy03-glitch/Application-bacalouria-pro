@@ -94,6 +94,7 @@ import com.example.data.CourseEnrollment
 import com.example.data.DailyIbadahTrackerPrefs
 import com.example.data.GalleryPhoto
 import com.example.data.InteractiveExam
+import com.example.data.MushafPreferences
 import com.example.data.Teacher
 import com.example.data.VideoLesson
 import com.example.prayer.AdhanAudioManager
@@ -175,7 +176,8 @@ fun HomeScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var prayerSettings by remember(context) { mutableStateOf(PrayerPrefs.load(context)) }
-    var khatmState by remember(context) { mutableStateOf(KhatmTrackerPrefs.load(context)) }
+    var khatmState by remember(context) { mutableStateOf(MushafPreferences.getKhatmah(context)) }
+    var mushafBookmarks by remember(context) { mutableStateOf(MushafPreferences.getColoredBookmarks(context)) }
     var ibadahState by remember(context) { mutableStateOf(DailyIbadahTrackerPrefs.load(context)) }
     var resumeTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -183,7 +185,8 @@ fun HomeScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 prayerSettings = PrayerPrefs.load(context)
-                khatmState = KhatmTrackerPrefs.load(context)
+                khatmState = MushafPreferences.getKhatmah(context)
+                mushafBookmarks = MushafPreferences.getColoredBookmarks(context)
                 ibadahState = DailyIbadahTrackerPrefs.load(context)
                 resumeTick = System.currentTimeMillis()
             }
@@ -634,46 +637,175 @@ fun HomeScreen(
             }
         }
 
-        // 5. Khatm Progress Tracker
+        // 5. Khatm Progress Tracker (Synced with 604-page Madani Mushaf)
         item {
             Spacer(modifier = Modifier.height(14.dp))
             val pct = khatmState.progressFraction
+            val todayDone = khatmState.pagesReadToday
+            val todayGoal = khatmState.dailyGoalPages
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth().widthIn(max = 860.dp).padding(horizontal = 16.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 860.dp)
+                    .padding(horizontal = 16.dp)
+                    .testTag("home_khatm_card")
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("متابعة الختمة المباركة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("الصفحة ${khatmState.currentPage} من ${khatmState.totalPages} • الجزء ${khatmState.currentJuz}", style = MaterialTheme.typography.labelSmall, color = Teal600, fontWeight = FontWeight.SemiBold)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    "متابعة الختمة المباركة",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (khatmState.completedCount > 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = Amber500.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            "${khatmState.completedCount} ختمة",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Amber600,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                "الصفحة ${khatmState.currentPage} من 604 • الجزء ${khatmState.estimatedJuz}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Teal600,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "ورد اليوم: $todayDone / $todayGoal صفحة",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = {
-                                val next = (khatmState.currentPage - 1).coerceAtLeast(1)
-                                KhatmTrackerPrefs.savePage(context, next)
-                                khatmState = KhatmTrackerPrefs.load(context)
-                            }) {
+                            IconButton(
+                                onClick = {
+                                    val next = (khatmState.currentPage - 1).coerceAtLeast(1)
+                                    khatmState = MushafPreferences.recordKhatmahPageRead(context, next)
+                                    KhatmTrackerPrefs.savePage(context, next)
+                                    // Record backwards step explicitly if user decreased page
+                                    if (khatmState.currentPage != next) {
+                                        khatmState = khatmState.copy(currentPage = next)
+                                    }
+                                },
+                                modifier = Modifier.testTag("home_khatm_prev")
+                            ) {
                                 Icon(Icons.Rounded.Remove, contentDescription = "صفحة سابقة", tint = MaterialTheme.colorScheme.primary)
                             }
-                            Text("${(pct * 100).toInt()}%", fontWeight = FontWeight.Bold, color = Amber600)
-                            IconButton(onClick = {
-                                val next = (khatmState.currentPage + 1).coerceAtMost(604)
-                                KhatmTrackerPrefs.savePage(context, next)
-                                khatmState = KhatmTrackerPrefs.load(context)
-                            }) {
+                            Text("${khatmState.percentInt}%", fontWeight = FontWeight.Bold, color = Amber600)
+                            IconButton(
+                                onClick = {
+                                    val next = (khatmState.currentPage + 1).coerceAtMost(604)
+                                    khatmState = MushafPreferences.recordKhatmahPageRead(context, next)
+                                    KhatmTrackerPrefs.savePage(context, next)
+                                },
+                                modifier = Modifier.testTag("home_khatm_next")
+                            ) {
                                 Icon(Icons.Rounded.Add, contentDescription = "صفحة تالية", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
+
                     LinearProgressIndicator(
                         progress = { pct },
                         color = Amber600,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50))
                     )
+
+                    if (mushafBookmarks.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(mushafBookmarks.take(4)) { _, bm ->
+                                Surface(
+                                    onClick = { onOpenQuranSurah(bm.surahNumber) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = bm.ribbon.color.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, bm.ribbon.color.copy(alpha = 0.45f)),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Bookmark,
+                                            contentDescription = bm.ribbon.labelAr,
+                                            tint = bm.ribbon.color,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Column {
+                                            Text(
+                                                bm.surahNameAr.ifBlank { "سورة ${bm.surahNumber}" },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                "آية ${bm.ayahNumber} • ص ${bm.pageNumber}",
+                                                fontSize = 10.sp,
+                                                color = bm.ribbon.color,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onOpenQuran,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Sapphire900,
+                                contentColor = Amber500
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("home_continue_mushaf_btn")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.MenuBook,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                "متابعة قراءة المصحف المدني (ص ${khatmState.currentPage})",
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }

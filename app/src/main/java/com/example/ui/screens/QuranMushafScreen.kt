@@ -99,7 +99,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.data.AudioDownloadState
+import com.example.data.BookmarkRibbonColor
+import com.example.data.ColoredBookmark
 import com.example.data.DownloadedSurahAudio
+import com.example.data.MushafPreferences
 import com.example.data.QuranAyah
 import com.example.data.QuranBookmark
 import com.example.data.QuranJuzEntry
@@ -113,6 +116,7 @@ import com.example.data.QuranSurahContent
 import com.example.data.QuranSurahSummary
 import com.example.data.QuranTafsirEdition
 import com.example.data.TajweedTopic
+import com.example.ui.theme.AmiriQuranFontFamily
 import com.example.ui.components.IslamicGeometricOverlay
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
@@ -154,6 +158,10 @@ fun QuranMushafScreen(
     var readerViewMode by remember { mutableIntStateOf(QuranRepository.getReaderViewMode(context)) } // 0=continuous, 1=pages_604, 2=cards
     var showFullMushafPages by remember { mutableStateOf(false) }
     var fullMushafPage by remember { mutableIntStateOf(QuranRepository.getLastMushafPage(context)) }
+    var paperTheme by remember { mutableStateOf(MushafPreferences.getPaperTheme(context)) }
+    var fontOption by remember { mutableStateOf(MushafPreferences.getFontOption(context)) }
+    var tajweedColors by remember { mutableStateOf(MushafPreferences.isTajweedColorsEnabled(context)) }
+    var khatmahState by remember { mutableStateOf(MushafPreferences.getKhatmah(context)) }
     var inspectedPageAyah by remember { mutableStateOf<QuranPageAyah?>(null) }
     var playingGlobalAyah by remember { mutableIntStateOf(0) }
     var directoryMode by remember { mutableIntStateOf(0) } // 0=Surahs, 1=30-Juz Index, 2=Tajweed Rules
@@ -398,64 +406,33 @@ fun QuranMushafScreen(
         BackHandler {
             showFullMushafPages = false
             inspectedPageAyah = null
+            paperTheme = MushafPreferences.getPaperTheme(context)
+            fontOption = MushafPreferences.getFontOption(context)
+            tajweedColors = MushafPreferences.isTajweedColorsEnabled(context)
+            khatmahState = MushafPreferences.getKhatmah(context)
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            Surface(color = Sapphire800, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { showFullMushafPages = false }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "العودة", tint = Color.White)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "المصحف المدني الكامل",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Amber500
-                        )
-                        Text(
-                            text = "صفحة ${QuranRepository.toArabicDigits(fullMushafPage)} من ٦٠٤ • اسحب يميناً أو يساراً",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.82f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(onClick = {
-                        fontSizeSp = (fontSizeSp - 2).coerceAtLeast(18)
-                        QuranRepository.saveFontSize(context, fontSizeSp)
-                    }) {
-                        Icon(Icons.Rounded.TextDecrease, contentDescription = "تصغير الخط", tint = Color.White)
-                    }
-                    IconButton(onClick = {
-                        fontSizeSp = (fontSizeSp + 2).coerceAtMost(36)
-                        QuranRepository.saveFontSize(context, fontSizeSp)
-                    }) {
-                        Icon(Icons.Rounded.TextIncrease, contentDescription = "تكبير الخط", tint = Color.White)
-                    }
-                    IconButton(onClick = { showReciterSheet = true }) {
-                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = "اختيار القارئ", tint = Amber500)
-                    }
-                }
-            }
-
-            MadaniFullPagesBrowser(
-                initialPage = fullMushafPage,
-                fontSizeSp = fontSizeSp,
-                bookmark = bookmark,
-                onPageChanged = { page -> fullMushafPage = page },
-                onAyahTap = { pageAyah -> inspectedPageAyah = pageAyah },
-                modifier = Modifier.weight(1f)
-            )
-        }
+        MadaniFullPagesBrowser(
+            initialPage = fullMushafPage,
+            fontSizeSp = fontSizeSp,
+            bookmark = bookmark,
+            surahs = surahs,
+            onBack = {
+                showFullMushafPages = false
+                inspectedPageAyah = null
+                paperTheme = MushafPreferences.getPaperTheme(context)
+                fontOption = MushafPreferences.getFontOption(context)
+                tajweedColors = MushafPreferences.isTajweedColorsEnabled(context)
+                khatmahState = MushafPreferences.getKhatmah(context)
+            },
+            onPageChanged = { page -> fullMushafPage = page },
+            onAyahTap = { pageAyah -> inspectedPageAyah = pageAyah },
+            onFeedback = onFeedback,
+            onFontSizeChanged = { sz ->
+                fontSizeSp = sz
+                QuranRepository.saveFontSize(context, sz)
+            },
+            modifier = Modifier.fillMaxSize()
+        )
 
         inspectedPageAyah?.let { pAyah ->
             var loadedTafsir by remember(pAyah.globalNumber, tafsirEdition) { mutableStateOf("") }
@@ -907,6 +884,9 @@ fun QuranMushafScreen(
                                     bookmark = bookmark,
                                     playingGlobalAyah = playingGlobalAyah,
                                     isPlaying = isPlaying,
+                                    paperTheme = paperTheme,
+                                    fontOption = fontOption,
+                                    tajweedColors = tajweedColors,
                                     onAyahClick = { ayah -> inspectedAyah = ayah }
                                 )
                             }
@@ -1318,6 +1298,66 @@ fun QuranMushafScreen(
                         Text("تدبّر وتفسير أعمق بالمساعد الذكي", fontWeight = FontWeight.Bold)
                     }
 
+                    // 4 Colored Bookmark Ribbons
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        BookmarkRibbonColor.entries.forEach { ribbon ->
+                            Surface(
+                                onClick = {
+                                    MushafPreferences.saveColoredBookmark(
+                                        context,
+                                        ColoredBookmark(
+                                            colorId = ribbon.id,
+                                            surahNumber = activeSurah.number,
+                                            surahNameAr = activeSurah.nameAr,
+                                            ayahNumber = ayah.numberInSurah,
+                                            pageNumber = ayah.page
+                                        )
+                                    )
+                                    QuranRepository.saveBookmark(context, activeSurah.number, activeSurah.nameAr, ayah.numberInSurah)
+                                    bookmark = QuranBookmark(activeSurah.number, activeSurah.nameAr, ayah.numberInSurah)
+                                    onFeedback("تم حفظ ${ribbon.labelAr} عند ${activeSurah.nameAr} آية ${ayah.numberInSurah}")
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = ribbon.color.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, ribbon.color.copy(alpha = 0.55f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = ribbon.color, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Text(
+                                        text = ribbon.labelAr.removePrefix("فاصلة "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ribbon.color,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Personal Tadabbur / Reflection Note
+                    var ayahNote by remember(ayah.globalNumber) {
+                        mutableStateOf(MushafPreferences.getNoteForAyah(context, ayah.globalNumber))
+                    }
+                    OutlinedTextField(
+                        value = ayahNote,
+                        onValueChange = {
+                            ayahNote = it
+                            MushafPreferences.saveNoteForAyah(context, ayah.globalNumber, it)
+                        },
+                        label = { Text("خاطرة أو تدبّر شخصي لهذه الآية") },
+                        maxLines = 2,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = {
@@ -1469,9 +1509,11 @@ fun QuranMushafScreen(
                                             color = Sapphire900
                                         )
                                         Text(
-                                            text = "قراءة متصلة بدون تقطيع • آخر صفحة: ${QuranRepository.toArabicDigits(fullMushafPage)}",
+                                            text = "نسخة مصورة • خط عثماني وتجويد • ختمة ${QuranRepository.toArabicDigits(khatmahState.percentInt)}٪ • ص ${QuranRepository.toArabicDigits(fullMushafPage)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Sapphire900.copy(alpha = 0.8f)
+                                            color = Sapphire900.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }

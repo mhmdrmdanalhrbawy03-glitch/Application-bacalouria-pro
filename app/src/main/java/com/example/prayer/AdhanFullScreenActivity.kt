@@ -53,6 +53,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -94,11 +95,20 @@ class AdhanFullScreenActivity : ComponentActivity() {
 
         val prayerKey = intent?.getStringExtra(EXTRA_PRAYER_KEY)
         val prayer = PrayerType.entries.firstOrNull { it.key == prayerKey } ?: PrayerType.FAJR
+        val autoPlay = intent?.getBooleanExtra(EXTRA_AUTO_PLAY, true) ?: true
         val settings = PrayerPrefs.load(this)
         val voice = intent?.getStringExtra(EXTRA_VOICE_ID)
             ?.takeIf { it.isNotBlank() }
             ?.let { AdhanVoices.byId(it) }
             ?: settings.voiceFor(prayer)
+
+        if (autoPlay && AdhanAudioManager.playingVoiceId.value != voice.id) {
+            AdhanAudioManager.playVoice(
+                context = applicationContext,
+                voice = voice,
+                asAlarm = true
+            )
+        }
 
         setContent {
             ManarAcademyTheme(darkTheme = true) {
@@ -151,14 +161,21 @@ class AdhanFullScreenActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PRAYER_KEY = "extra_adhan_prayer_key"
         const val EXTRA_VOICE_ID = "extra_adhan_voice_id"
+        const val EXTRA_AUTO_PLAY = "extra_adhan_auto_play"
 
-        fun createIntent(context: Context, prayer: PrayerType, voiceId: String): Intent =
+        fun createIntent(
+            context: Context,
+            prayer: PrayerType,
+            voiceId: String,
+            autoPlay: Boolean = true
+        ): Intent =
             Intent(context, AdhanFullScreenActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(EXTRA_PRAYER_KEY, prayer.key)
                 putExtra(EXTRA_VOICE_ID, voiceId)
+                putExtra(EXTRA_AUTO_PLAY, autoPlay)
             }
     }
 }
@@ -171,8 +188,10 @@ private fun AdhanFullScreenContent(
     onStop: () -> Unit,
     onOpenApp: () -> Unit
 ) {
+    val context = LocalContext.current
     val playingVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
     val isBuffering by AdhanAudioManager.isBuffering.collectAsState()
+    val lastError by AdhanAudioManager.lastError.collectAsState()
     val isPlaying = playingVoiceId != null
 
     val nowMillis = System.currentTimeMillis()
@@ -349,12 +368,26 @@ private fun AdhanFullScreenContent(
                                 text = when {
                                     isBuffering -> "جاري تجهيز صوت الأذان..."
                                     isPlaying -> "${voice.mosqueOrCountryAr} • يُتلى الآن"
+                                    lastError != null -> lastError.orEmpty()
                                     else -> voice.mosqueOrCountryAr
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.78f)
+                                color = if (lastError != null && !isPlaying) Color(0xFFFCA5A5) else Color.White.copy(alpha = 0.78f)
                             )
                         }
+                    }
+                }
+                if (!isPlaying && !isBuffering) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            AdhanAudioManager.playVoice(context, voice, asAlarm = true)
+                        },
+                        border = BorderStroke(1.dp, Amber500.copy(alpha = 0.65f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Amber500),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(if (lastError != null) "إعادة تشغيل صوت الأذان" else "تشغيل صوت الأذان الآن", fontWeight = FontWeight.Bold)
                     }
                 }
             }

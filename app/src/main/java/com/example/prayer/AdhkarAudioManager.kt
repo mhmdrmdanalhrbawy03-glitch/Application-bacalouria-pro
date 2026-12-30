@@ -1,8 +1,15 @@
 package com.example.prayer
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -209,11 +216,14 @@ object AdhkarAudioCatalog {
 }
 
 /**
- * Shared streaming + offline-caching MediaPlayer engine for authentic Sheikh Adhkar MP3s
- * and 24/7 live Adhkar/Ruqyah radios.
+ * Shared Media3 ExoPlayer streaming + offline-caching engine for authentic Sheikh Adhkar MP3s
+ * and 24/7 live Adhkar/Ruqyah radios with AudioFocus handling and strict MP3 validation.
  */
 object AdhkarAudioManager {
-    private var mediaPlayer: MediaPlayer? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var exoPlayer: ExoPlayer? = null
+    private var fallbackNetworkUrl: String? = null
+    private var activeOnError: ((String) -> Unit)? = null
 
     private val _playingTrackId = MutableStateFlow<String?>(null)
     val playingTrackId: StateFlow<String?> = _playingTrackId.asStateFlow()
@@ -235,7 +245,16 @@ object AdhkarAudioManager {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .followRedirects(true)
+            .followSslRedirects(true)
             .build()
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
     }
 
     private fun cacheFile(context: Context, track: AdhkarAudioTrack): File {
@@ -245,10 +264,31 @@ object AdhkarAudioManager {
         return File(dir, safeKey.ifBlank { "${track.id}.mp3" })
     }
 
+    private fun isValidMp3File(file: File): Boolean {
+        if (!file.exists() || file.length() < 8_192L) return false
+        return runCatching {
+            file.inputStream().use { input ->
+                val head = ByteArray(16)
+                if (input.read(head) < 4) return@runCatching false
+                val headStr = String(head, Charsets.ISO_8859_1).trimStart().lowercase()
+                if (headStr.startsWith("<!doc") || headStr.startsWith("<html") || headStr.startsWith("{")) {
+                    return@runCatching false
+                }
+                val isId3 = head[0] == 'I'.code.toByte() && head[1] == 'D'.code.toByte() && head[2] == '3'.code.toByte()
+                val isFrameSync = (head[0].toInt() and 0xFF) == 0xFF && (head[1].toInt() and 0xE0) == 0xE0
+                isId3 || isFrameSync
+            }
+        }.getOrDefault(false)
+    }
+
     fun isDownloaded(context: Context, track: AdhkarAudioTrack): Boolean {
         if (track.isLiveRadio) return false
         val f = cacheFile(context, track)
-        return f.exists() && f.length() > 8_192L
+        val valid = isValidMp3File(f)
+        if (!valid && f.exists()) {
+            runCatching { f.delete() }
+        }
+        return valid
     }
 
     fun refreshDownloadedCache(context: Context) {
@@ -286,9 +326,9 @@ object AdhkarAudioManager {
                     }
                 }
             }
-            if (tmp.length() < 8_192L) {
+            if (!isValidMp3File(tmp)) {
                 tmp.delete()
-                _errorMessage.value = "ملف الصوت غير مكتمل. أعد المحاولة."
+                _errorMessage.value = "ملف الصوت المحمّل غير صالح أو غير مكتمل. أعد المحاولة."
                 return@withContext false
             }
             if (dest.exists()) dest.delete()
@@ -303,12 +343,14 @@ object AdhkarAudioManager {
             _errorMessage.value = "تعذّر تنزيل ملف الأذكار. تحقق من الاتصال بالإنترنت."
             false
         } finally {
-            _downloadingTrackId.value = null
+            if (_downloadingTrackId.value == track.id) {
+                _downloadingTrackId.value = null
+            }
         }
     }
 
     fun playOrToggle(context: Context, track: AdhkarAudioTrack, onError: ((String) -> Unit)? = null) {
-        if (_playingTrackId.value == track.id && (mediaPlayer?.isPlaying == true || _isBuffering.value)) {
+        if (_playingTrackId.value == track.id && (exoPlayer?.isPlaying == true || _isBuffering.value)) {
             stop()
             return
         }
@@ -316,64 +358,127 @@ object AdhkarAudioManager {
     }
 
     fun playTrack(context: Context, track: AdhkarAudioTrack, onError: ((String) -> Unit)? = null) {
-        stop()
-        _errorMessage.value = null
-        _playingTrackId.value = track.id
-        _isBuffering.value = true
+        val appCtx = context.applicationContext
+        runOnMain {
+            stopInternal()
+            _errorMessage.value = null
+            _playingTrackId.value = track.id
+            _isBuffering.value = true
+            activeOnError = onError
 
-        val local = if (!track.isLiveRadio) cacheFile(context, track) else null
-        val source = if (local != null && local.exists() && local.length() > 8_192L) {
-            local.absolutePath
-        } else {
-            track.audioUrl
-        }
-
-        try {
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                setDataSource(source)
-                setOnPreparedListener { player ->
-                    _isBuffering.value = false
-                    runCatching { player.start() }
-                }
-                setOnCompletionListener {
-                    stop()
-                }
-                setOnErrorListener { _, _, _ ->
-                    val msg = "تعذّر تشغيل الصوت الآن. تحقق من الاتصال بالإنترنت أو نزّله للاستماع بدون نت."
-                    _errorMessage.value = msg
-                    stop()
-                    onError?.invoke(msg)
-                    true
-                }
-                prepareAsync()
+            val local = if (!track.isLiveRadio) cacheFile(appCtx, track) else null
+            val useLocal = local != null && isValidMp3File(local)
+            if (local != null && local.exists() && !useLocal) {
+                runCatching { local.delete() }
             }
-            mediaPlayer = mp
-        } catch (_: Exception) {
-            val msg = "تعذّر فتح مقطع الأذكار."
-            _errorMessage.value = msg
-            stop()
-            onError?.invoke(msg)
+
+            val sourceUri = if (useLocal && local != null) {
+                fallbackNetworkUrl = track.audioUrl
+                Uri.fromFile(local).toString()
+            } else {
+                fallbackNetworkUrl = null
+                track.audioUrl
+            }
+
+            startExoWithSource(appCtx, sourceUri)
         }
     }
 
-    fun currentPositionMs(): Int = runCatching { mediaPlayer?.currentPosition ?: 0 }.getOrDefault(0)
-    fun durationMs(): Int = runCatching { mediaPlayer?.duration ?: 0 }.getOrDefault(0)
-    fun seekTo(ms: Int) { runCatching { mediaPlayer?.seekTo(ms.coerceAtLeast(0)) } }
+    private fun startExoWithSource(appCtx: Context, sourceUri: String) {
+        runCatching {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build()
+
+            val player = exoPlayer ?: ExoPlayer.Builder(appCtx).build().also { exo ->
+                exo.setAudioAttributes(attrs, true)
+                exo.addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        when (playbackState) {
+                            Player.STATE_BUFFERING -> _isBuffering.value = true
+                            Player.STATE_READY -> {
+                                _isBuffering.value = false
+                                _errorMessage.value = null
+                            }
+                            Player.STATE_ENDED -> stopInternal()
+                            Player.STATE_IDLE -> Unit
+                        }
+                    }
+
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (isPlaying) {
+                            _isBuffering.value = false
+                            _errorMessage.value = null
+                        }
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        val fallback = fallbackNetworkUrl
+                        if (fallback != null) {
+                            fallbackNetworkUrl = null
+                            startExoWithSource(appCtx, fallback)
+                        } else {
+                            val msg = "تعذّر تشغيل الصوت الآن. تحقق من الاتصال بالإنترنت أو نزّله للاستماع بدون نت."
+                            val cb = activeOnError
+                            _errorMessage.value = msg
+                            stopInternal()
+                            cb?.invoke(msg)
+                        }
+                    }
+                })
+                exoPlayer = exo
+            }
+
+            player.setAudioAttributes(attrs, true)
+            player.setMediaItem(MediaItem.fromUri(sourceUri))
+            player.volume = 1f
+            player.prepare()
+            player.play()
+        }.onFailure {
+            val fallback = fallbackNetworkUrl
+            if (fallback != null) {
+                fallbackNetworkUrl = null
+                startExoWithSource(appCtx, fallback)
+            } else {
+                val msg = "تعذّر فتح مقطع الأذكار."
+                val cb = activeOnError
+                _errorMessage.value = msg
+                stopInternal()
+                cb?.invoke(msg)
+            }
+        }
+    }
+
+    fun currentPositionMs(): Int = runCatching {
+        if (Looper.myLooper() != Looper.getMainLooper()) return 0
+        exoPlayer?.currentPosition?.coerceAtLeast(0L)?.toInt() ?: 0
+    }.getOrDefault(0)
+
+    fun durationMs(): Int = runCatching {
+        if (Looper.myLooper() != Looper.getMainLooper()) return 0
+        val d = exoPlayer?.duration ?: C.TIME_UNSET
+        if (d == C.TIME_UNSET || d <= 0L) 0 else d.toInt()
+    }.getOrDefault(0)
+
+    fun seekTo(ms: Int) {
+        runOnMain {
+            runCatching {
+                exoPlayer?.seekTo(ms.coerceAtLeast(0).toLong())
+            }
+        }
+    }
 
     fun stop() {
-        runCatching {
-            mediaPlayer?.stop()
-        }
-        runCatching {
-            mediaPlayer?.release()
-        }
-        mediaPlayer = null
+        runOnMain { stopInternal() }
+    }
+
+    private fun stopInternal() {
+        runCatching { exoPlayer?.stop() }
+        runCatching { exoPlayer?.release() }
+        exoPlayer = null
+        fallbackNetworkUrl = null
+        activeOnError = null
         _isBuffering.value = false
         _playingTrackId.value = null
     }
