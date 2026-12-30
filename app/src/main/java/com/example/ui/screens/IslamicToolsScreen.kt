@@ -86,6 +86,7 @@ import java.util.Locale
 fun IslamicToolsScreen(
     initialTab: Int = 0,
     onBack: () -> Unit,
+    onOpenSacredMonths: (Int) -> Unit = {},
     onFeedback: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -180,7 +181,7 @@ fun IslamicToolsScreen(
 
         when (activeTab) {
             0 -> ZakatCalculatorContent()
-            1 -> HijriCalendarContent()
+            1 -> HijriCalendarContent(onOpenSacredMonths = onOpenSacredMonths)
             2 -> NearbyMosquesContent(
                 onOpenMaps = {
                     val settings = PrayerPrefs.load(context)
@@ -327,7 +328,7 @@ private fun ZakatField(label: String, value: String, onValueChange: (String) -> 
 }
 
 @Composable
-private fun HijriCalendarContent() {
+private fun HijriCalendarContent(onOpenSacredMonths: (Int) -> Unit = {}) {
     val now = System.currentTimeMillis()
     val hijriToday = remember { HijriDateHelper.formatTodayHijri(now) }
     val gregToday = remember { HijriDateHelper.formatTodayGregorian(now) }
@@ -349,6 +350,16 @@ private fun HijriCalendarContent() {
                     Text(hijriToday, fontFamily = AmiriFontFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Amber500, textAlign = TextAlign.Center)
                     Text(gregToday, style = MaterialTheme.typography.bodyMedium, color = Color.White)
                 }
+            }
+        }
+        item {
+            Button(
+                onClick = { onOpenSacredMonths(0) },
+                colors = ButtonDefaults.buttonColors(containerColor = Amber500, contentColor = Sapphire900),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("استعرض فضائل رجب وشعبان ورمضان والمواسم", fontWeight = FontWeight.Bold)
             }
         }
         item {

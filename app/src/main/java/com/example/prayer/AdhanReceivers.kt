@@ -21,14 +21,40 @@ import java.util.Locale
 
 class AdhanAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        AdhanAlarmScheduler.ensureChannels(context)
-        val prayerKey = intent.getStringExtra(AdhanAlarmScheduler.EXTRA_PRAYER_KEY)
-        val prayer = PrayerType.entries.firstOrNull { it.key == prayerKey } ?: PrayerType.FAJR
-        val settings = PrayerPrefs.load(context)
+        val pm = context.getSystemService(android.os.PowerManager::class.java)
+        val wakeLock = runCatching {
+            @Suppress("DEPRECATION")
+            pm?.newWakeLock(
+                android.os.PowerManager.PARTIAL_WAKE_LOCK or
+                    android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                    android.os.PowerManager.ON_AFTER_RELEASE,
+                "noor_alquran:adhan_wakeup"
+            )?.apply {
+                setReferenceCounted(false)
+                acquire(20_000L)
+            }
+        }.getOrNull()
 
-        AdhanNotifier.postAdhanNotification(context, prayer, settings.speakAdhanVoice, settings)
-        // Always schedule the next prayer alarm so Adhan keeps working continuously
-        AdhanAlarmScheduler.scheduleNextAdhan(context, settings)
+        try {
+            AdhanAlarmScheduler.ensureChannels(context)
+            val prayerKey = intent.getStringExtra(AdhanAlarmScheduler.EXTRA_PRAYER_KEY)
+            val prayer = PrayerType.entries.firstOrNull { it.key == prayerKey } ?: PrayerType.FAJR
+            val settings = PrayerPrefs.load(context)
+
+            AdhanNotifier.postAdhanNotification(
+                context = context,
+                prayer = prayer,
+                playRealAdhan = settings.speakAdhanVoice,
+                settings = settings,
+                tryDirectFullScreenLaunch = true
+            )
+            // Always schedule the next prayer alarm so Adhan keeps working continuously
+            AdhanAlarmScheduler.scheduleNextAdhan(context, settings)
+        } finally {
+            runCatching {
+                if (wakeLock?.isHeld == true) wakeLock.release()
+            }
+        }
     }
 }
 
@@ -99,7 +125,8 @@ object AdhanNotifier {
         context: Context,
         prayer: PrayerType,
         playRealAdhan: Boolean,
-        settings: PrayerSettings = PrayerPrefs.load(context)
+        settings: PrayerSettings = PrayerPrefs.load(context),
+        tryDirectFullScreenLaunch: Boolean = false
     ) {
         AdhanAlarmScheduler.ensureChannels(context)
         val voice = settings.voiceFor(prayer)
@@ -141,6 +168,12 @@ object AdhanNotifier {
                 .build()
 
             context.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ADHAN_ID, notif)
+        }
+
+        if (tryDirectFullScreenLaunch) {
+            runCatching {
+                context.startActivity(fullScreenIntent)
+            }
         }
 
         if (playRealAdhan) {

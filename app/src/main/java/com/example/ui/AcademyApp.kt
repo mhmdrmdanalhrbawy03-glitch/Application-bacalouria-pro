@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material3.CircularProgressIndicator
@@ -126,11 +128,15 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsActive
 import com.example.data.BuiltInQuranContent
 import com.example.data.LiveQuranMediaService
+import com.example.data.UpdateInstallTracker
+import com.example.ui.components.AnimatedNavIcon
 import com.example.ui.components.UpdateCenterSheet
+import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.IslamicLibraryScreen
 import com.example.ui.screens.IslamicToolsScreen
 import com.example.ui.screens.PrayerAndAdhanScreen
 import com.example.ui.screens.QiblaCompassScreen
+import com.example.ui.screens.SacredMonthsScreen
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
 import com.example.ui.theme.Sapphire900
@@ -152,7 +158,7 @@ private val studentDestinations = listOf(
     NavDestination(6, "المصحف", Icons.AutoMirrored.Rounded.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
     NavDestination(8, "الأذان", Icons.Rounded.NotificationsActive, Icons.Outlined.NotificationsActive),
     NavDestination(7, "الأذكار", Icons.Rounded.Spa, Icons.Outlined.Spa),
-    NavDestination(10, "المكتبة", Icons.Rounded.AutoStories, Icons.Outlined.AutoStories)
+    NavDestination(12, "حسابي", Icons.Rounded.Person, Icons.Outlined.Person)
 )
 
 private val staffDestinations = listOf(
@@ -348,12 +354,16 @@ private fun AcademyMainContent(
             return@LaunchedEffect
         }
         gitHubCheckState = GitHubUpdateCheckResult.Checking
-        gitHubCheckState = GitHubAutoUpdateChecker.checkLatestRelease(appUpdateConfig)
+        gitHubCheckState = GitHubAutoUpdateChecker.checkLatestRelease(
+            firestoreConfig = appUpdateConfig,
+            context = context
+        )
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                UpdateInstallTracker.confirmPendingIfUpdated(context)
                 recheckTrigger++
             }
         }
@@ -370,15 +380,22 @@ private fun AcademyMainContent(
         }
     }
 
-    val gitHubMandatoryUpdate = (gitHubCheckState as? GitHubUpdateCheckResult.UpdateAvailable)?.config
-    val firestoreMandatoryUpdate = appUpdateConfig?.takeIf {
-        it.mandatory &&
-            BuildConfig.VERSION_CODE.toLong() < it.minRequiredVersionCode &&
-            (!isOwner || it.apkUrl.trim().startsWith("https://"))
+    val gitHubUpdateAvailable = gitHubCheckState as? GitHubUpdateCheckResult.UpdateAvailable
+    val gitHubMandatoryUpdate = gitHubUpdateAvailable?.config
+    val firestoreMandatoryUpdate = appUpdateConfig?.takeIf { cfg ->
+        cfg.mandatory &&
+            BuildConfig.VERSION_CODE.toLong() < cfg.minRequiredVersionCode &&
+            !UpdateInstallTracker.isInstalledVersionMatches(context, cfg.apkUrl.trim(), cfg.latestVersionCode) &&
+            (!isOwner || cfg.apkUrl.trim().startsWith("https://"))
     }
-    // Prefer automatic GitHub Release update — shows immediately for ALL users the instant a release is live
+    // Prefer automatic release update — shows immediately for ALL users until installed, never looping on same release
     val mandatoryUpdate = gitHubMandatoryUpdate ?: firestoreMandatoryUpdate
     val isGitHubUpdate = gitHubMandatoryUpdate != null
+    val activeReleaseKey = gitHubUpdateAvailable?.let {
+        UpdateInstallTracker.buildReleaseKey(it.config, it.tagName)
+    } ?: firestoreMandatoryUpdate?.let {
+        UpdateInstallTracker.buildReleaseKey(it)
+    }.orEmpty()
 
     val gitHubStatusLabel = when (val gh = gitHubCheckState) {
         GitHubUpdateCheckResult.Idle -> ""
@@ -424,6 +441,9 @@ private fun AcademyMainContent(
     var toolsInitialTab by remember { mutableIntStateOf(0) }
     var previousTabBeforeLibrary by remember { mutableIntStateOf(0) }
     var previousTabBeforeTools by remember { mutableIntStateOf(0) }
+    var previousTabBeforeAccount by remember { mutableIntStateOf(0) }
+    var previousTabBeforeSacred by remember { mutableIntStateOf(0) }
+    var sacredInitialSeasonIndex by remember { mutableIntStateOf(0) }
     var coursesInitialSubTab by remember { mutableIntStateOf(0) }
     var initialQuranSurah by remember { mutableStateOf<Int?>(null) }
 
@@ -439,7 +459,14 @@ private fun AcademyMainContent(
             config = mandatoryUpdate,
             isPreview = false,
             isGitHubAutoUpdate = isGitHubUpdate,
-            onRecheck = { recheckTrigger++ }
+            releaseKey = activeReleaseKey,
+            onRecheck = { recheckTrigger++ },
+            onInstalledConfirmed = {
+                gitHubCheckState = GitHubUpdateCheckResult.UpToDate(
+                    repo = mandatoryUpdate.githubRepo,
+                    latestTag = mandatoryUpdate.latestVersionName
+                )
+            }
         )
     } else if (previewMandatoryUpdate) {
         MandatoryUpdateScreen(
@@ -528,9 +555,11 @@ private fun AcademyMainContent(
                                         currentTab = dest.index
                                     },
                                     icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = dest.label
+                                        AnimatedNavIcon(
+                                            icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label,
+                                            selected = selected,
+                                            tint = if (selected) Amber500 else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     },
                                     label = { Text(dest.label, maxLines = 1) },
@@ -565,9 +594,11 @@ private fun AcademyMainContent(
                                         currentTab = dest.index
                                     },
                                     icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = dest.label
+                                        AnimatedNavIcon(
+                                            icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label,
+                                            selected = selected,
+                                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     },
                                     label = { Text(dest.label, maxLines = 1) }
@@ -595,7 +626,10 @@ private fun AcademyMainContent(
                                     userDisplayName = displayName,
                                     userEmail = userEmail,
                                     isBusy = isBusy,
-                                    onOpenAccount = { showAccountSheet = true },
+                                    onOpenAccount = {
+                                        if (currentTab != 12) previousTabBeforeAccount = currentTab
+                                        currentTab = 12
+                                    },
                                     onSeedStarter = { if (isStaff) viewModel.seedStarterAcademy() },
                                     onQuickRename = { if (isStaff) showQuickRenameDialog = true },
                                     onEditProfile = { if (isStaff) showProfileSheet = true },
@@ -642,6 +676,11 @@ private fun AcademyMainContent(
                                         if (currentTab != 11) previousTabBeforeTools = currentTab
                                         toolsInitialTab = idx
                                         currentTab = 11
+                                    },
+                                    onOpenSacredMonths = { idx ->
+                                        if (currentTab != 13) previousTabBeforeSacred = currentTab
+                                        sacredInitialSeasonIndex = idx
+                                        currentTab = 13
                                     }
                                 )
 
@@ -843,6 +882,53 @@ private fun AcademyMainContent(
                                 11 -> IslamicToolsScreen(
                                     initialTab = toolsInitialTab,
                                     onBack = { currentTab = previousTabBeforeTools.takeIf { it != 11 } ?: 0 },
+                                    onOpenSacredMonths = { idx ->
+                                        if (currentTab != 13) previousTabBeforeSacred = currentTab
+                                        sacredInitialSeasonIndex = idx
+                                        currentTab = 13
+                                    },
+                                    onFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
+                                )
+
+                                12 -> AccountScreen(
+                                    displayName = displayName,
+                                    email = userEmail.orEmpty(),
+                                    role = userRole,
+                                    enrolledCount = enrollments.size,
+                                    examsCount = results.size,
+                                    updateStatusLabel = gitHubStatusLabel,
+                                    onBack = { currentTab = previousTabBeforeAccount.takeIf { it != 12 } ?: 0 },
+                                    onOpenQuran = { currentTab = 6 },
+                                    onOpenSacredMonths = {
+                                        previousTabBeforeSacred = 12
+                                        sacredInitialSeasonIndex = 0
+                                        currentTab = 13
+                                    },
+                                    onOpenPrayerSettings = { currentTab = 8 },
+                                    onOpenLibraryFavorites = {
+                                        previousTabBeforeLibrary = 12
+                                        libraryInitialTab = 0
+                                        currentTab = 10
+                                    },
+                                    onOpenUpdateCenter = { showUpdateCenter = true },
+                                    onOpenAiAssistant = {
+                                        previousTabBeforeAi = 12
+                                        currentTab = 5
+                                    },
+                                    onOpenControlPanel = if (isStaff) ({ currentTab = 4 }) else null,
+                                    onSignOut = { signOutUser(context, credentialManager, scope) }
+                                )
+
+                                13 -> SacredMonthsScreen(
+                                    initialSeasonIndex = sacredInitialSeasonIndex,
+                                    onBack = { currentTab = previousTabBeforeSacred.takeIf { it != 13 } ?: 0 },
+                                    onAskAi = { prompt ->
+                                        if (currentTab != 5) previousTabBeforeAi = currentTab
+                                        currentTab = 5
+                                        aiViewModel.sendMessage(prompt, null)
+                                    },
                                     onFeedback = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     }

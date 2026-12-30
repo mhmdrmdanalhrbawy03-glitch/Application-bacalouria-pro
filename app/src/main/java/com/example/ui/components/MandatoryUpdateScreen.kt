@@ -69,6 +69,7 @@ import com.example.data.ApkValidationResult
 import com.example.data.AppUpdateConfig
 import com.example.data.DownloadState
 import com.example.data.InAppDownloadManager
+import com.example.data.UpdateInstallTracker
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
@@ -88,12 +89,17 @@ fun MandatoryUpdateScreen(
     config: AppUpdateConfig,
     isPreview: Boolean = false,
     isGitHubAutoUpdate: Boolean = false,
+    releaseKey: String = "",
     onRecheck: (() -> Unit)? = null,
+    onInstalledConfirmed: (() -> Unit)? = null,
     onExitPreview: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val effectiveReleaseKey = remember(config, releaseKey) {
+        releaseKey.ifBlank { UpdateInstallTracker.buildReleaseKey(config) }
+    }
 
     var downloadState by remember { mutableStateOf<DownloadState>(DownloadState.Idle) }
     var waitingForInstallPermission by remember { mutableStateOf(false) }
@@ -105,15 +111,23 @@ fun MandatoryUpdateScreen(
         if (isPreview) onExitPreview()
     }
 
-    // Resume APK installation automatically once the user grants "Install unknown apps"
-    DisposableEffect(lifecycleOwner, waitingForInstallPermission, downloadedApk) {
+    // Confirm installation on resume (breaks any re-update loop!) or resume pending installer after permission granted
+    DisposableEffect(lifecycleOwner, waitingForInstallPermission, downloadedApk, effectiveReleaseKey) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && waitingForInstallPermission) {
-                val apk = downloadedApk
-                if (apk != null && InAppDownloadManager.canInstallPackages(context)) {
-                    waitingForInstallPermission = false
-                    InAppDownloadManager.launchApkInstaller(context, apk).onFailure { err ->
-                        installError = err.localizedMessage ?: "تعذّر تشغيل المثبت."
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (UpdateInstallTracker.confirmPendingIfUpdated(context)) {
+                    onInstalledConfirmed?.invoke()
+                    onRecheck?.invoke()
+                    return@LifecycleEventObserver
+                }
+                if (waitingForInstallPermission) {
+                    val apk = downloadedApk
+                    if (apk != null && InAppDownloadManager.canInstallPackages(context)) {
+                        waitingForInstallPermission = false
+                        UpdateInstallTracker.markInstallerLaunched(context, effectiveReleaseKey, config.latestVersionName)
+                        InAppDownloadManager.launchApkInstaller(context, apk).onFailure { err ->
+                            installError = err.localizedMessage ?: "تعذّر تشغيل المثبت."
+                        }
                     }
                 }
             }
@@ -137,11 +151,18 @@ fun MandatoryUpdateScreen(
                         downloadedApk = state.file
                         when (val validation = InAppDownloadManager.validateApkForInPlaceUpdate(context, state.file)) {
                             is ApkValidationResult.Invalid -> {
-                                installError = validation.reasonAr
+                                if (validation.reasonAr.contains("مثبّت لديك بالفعل") || validation.reasonAr.contains("إصدار أحدث بالفعل")) {
+                                    UpdateInstallTracker.markReleaseAlreadyInstalled(context, effectiveReleaseKey)
+                                    onInstalledConfirmed?.invoke()
+                                    onRecheck?.invoke()
+                                } else {
+                                    installError = validation.reasonAr
+                                }
                                 waitingForInstallPermission = false
                             }
                             is ApkValidationResult.Ready -> {
                                 if (InAppDownloadManager.canInstallPackages(context)) {
+                                    UpdateInstallTracker.markInstallerLaunched(context, effectiveReleaseKey, config.latestVersionName)
                                     InAppDownloadManager.launchApkInstaller(context, state.file).onFailure { err ->
                                         installError = err.localizedMessage ?: "تعذّر فتح مثبت التطبيق."
                                     }
@@ -415,6 +436,7 @@ fun MandatoryUpdateScreen(
                                 onClick = {
                                     if (InAppDownloadManager.canInstallPackages(context)) {
                                         waitingForInstallPermission = false
+                                        UpdateInstallTracker.markInstallerLaunched(context, effectiveReleaseKey, config.latestVersionName)
                                         InAppDownloadManager.launchApkInstaller(context, state.file).onFailure { err ->
                                             installError = err.localizedMessage ?: "تعذّر فتح المثبت."
                                         }

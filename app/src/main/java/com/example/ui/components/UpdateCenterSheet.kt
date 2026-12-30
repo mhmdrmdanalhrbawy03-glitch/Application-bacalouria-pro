@@ -50,6 +50,7 @@ import com.example.data.DownloadState
 import com.example.data.GitHubAutoUpdateChecker
 import com.example.data.GitHubUpdateCheckResult
 import com.example.data.InAppDownloadManager
+import com.example.data.UpdateInstallTracker
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
 import com.example.ui.theme.Sapphire800
@@ -214,10 +215,21 @@ fun UpdateCenterSheet(
                                     InAppDownloadManager.downloadUpdateApk(context, availableUpdate.apkUrl).collect { st ->
                                         downloadState = st
                                         if (st is DownloadState.Completed) {
+                                            val releaseKey = (currentCheckState as? GitHubUpdateCheckResult.UpdateAvailable)
+                                                ?.let { UpdateInstallTracker.buildReleaseKey(it.config, it.tagName) }
+                                                ?: UpdateInstallTracker.buildReleaseKey(availableUpdate)
                                             when (val v = InAppDownloadManager.validateApkForInPlaceUpdate(context, st.file)) {
-                                                is ApkValidationResult.Invalid -> statusError = v.reasonAr
+                                                is ApkValidationResult.Invalid -> {
+                                                    if (v.reasonAr.contains("مثبّت لديك بالفعل") || v.reasonAr.contains("إصدار أحدث بالفعل")) {
+                                                        UpdateInstallTracker.markReleaseAlreadyInstalled(context, releaseKey)
+                                                        onRefreshCheck()
+                                                    } else {
+                                                        statusError = v.reasonAr
+                                                    }
+                                                }
                                                 is ApkValidationResult.Ready -> {
                                                     if (InAppDownloadManager.canInstallPackages(context)) {
+                                                        UpdateInstallTracker.markInstallerLaunched(context, releaseKey, availableUpdate.latestVersionName)
                                                         InAppDownloadManager.launchApkInstaller(context, st.file).onFailure {
                                                             statusError = it.localizedMessage ?: "تعذّر فتح المثبت."
                                                         }

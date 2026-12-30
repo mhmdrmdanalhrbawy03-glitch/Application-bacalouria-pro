@@ -83,7 +83,7 @@ object AdhanAlarmScheduler {
         val candidate = findNextEnabledPrayer(now, settings) ?: return
         val pi = buildAdhanPendingIntent(context, candidate.type.key, PendingIntent.FLAG_UPDATE_CURRENT)
             ?: return
-        scheduleAlarmSafely(alarmManager, candidate.triggerMillis, pi)
+        scheduleAdhanAlarmClock(context, alarmManager, candidate.type, candidate.triggerMillis, pi)
     }
 
     private fun findNextEnabledPrayer(nowMillis: Long, settings: PrayerSettings): NextPrayerInfo? {
@@ -147,6 +147,58 @@ object AdhanAlarmScheduler {
         scheduleAlarmSafely(alarmManager, cal.timeInMillis, pi)
     }
 
+    fun canUseFullScreenIntent(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() ?: true
+        } else {
+            true
+        }
+
+    fun canScheduleExactAlarms(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() ?: true
+        } else {
+            true
+        }
+
+    fun openFullScreenIntentSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
+                val intent = Intent(
+                    android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                    android.net.Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }.onFailure {
+                openAppDetailsSettings(context)
+            }
+        }
+    }
+
+    fun openExactAlarmSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                val intent = Intent(
+                    android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    android.net.Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }.onFailure {
+                openAppDetailsSettings(context)
+            }
+        }
+    }
+
+    fun openAppDetailsSettings(context: Context) {
+        runCatching {
+            val intent = Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+
     private fun scheduleAlarmSafely(
         alarmManager: AlarmManager,
         triggerAtMillis: Long,
@@ -167,6 +219,35 @@ object AdhanAlarmScheduler {
             runCatching {
                 alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
             }
+        }
+    }
+
+    private fun scheduleAdhanAlarmClock(
+        context: Context,
+        alarmManager: AlarmManager,
+        prayer: PrayerType,
+        triggerAtMillis: Long,
+        pendingIntent: PendingIntent
+    ) {
+        if (canScheduleExactAlarms(context)) {
+            val showIntent = PendingIntent.getActivity(
+                context,
+                REQ_NEXT_ADHAN + 50,
+                AdhanFullScreenActivity.createIntent(
+                    context = context,
+                    prayer = prayer,
+                    voiceId = PrayerPrefs.load(context).voiceFor(prayer).id
+                ),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            runCatching {
+                val info = AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent)
+                alarmManager.setAlarmClock(info, pendingIntent)
+            }.onFailure {
+                scheduleAlarmSafely(alarmManager, triggerAtMillis, pendingIntent)
+            }
+        } else {
+            scheduleAlarmSafely(alarmManager, triggerAtMillis, pendingIntent)
         }
     }
 

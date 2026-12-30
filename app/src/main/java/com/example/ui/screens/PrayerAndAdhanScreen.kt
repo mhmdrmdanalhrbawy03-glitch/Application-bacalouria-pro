@@ -55,12 +55,17 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.ui.components.AnimatedAdhanBell
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,8 +113,24 @@ fun PrayerAndAdhanScreen(
     var showCitySheet by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var openFajrVoiceTab by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
     var hasNotifPermission by remember { mutableStateOf(AdhanNotifier.hasNotificationPermission(context)) }
+    var fullScreenReady by remember { mutableStateOf(AdhanAlarmScheduler.canUseFullScreenIntent(context)) }
+    var exactAlarmReady by remember { mutableStateOf(AdhanAlarmScheduler.canScheduleExactAlarms(context)) }
     val playingVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
+
+    DisposableEffect(lifecycleOwner, context) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotifPermission = AdhanNotifier.hasNotificationPermission(context)
+                fullScreenReady = AdhanAlarmScheduler.canUseFullScreenIntent(context)
+                exactAlarmReady = AdhanAlarmScheduler.canScheduleExactAlarms(context)
+                AdhanAlarmScheduler.rescheduleAll(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -350,36 +371,65 @@ fun PrayerAndAdhanScreen(
                 }
             }
 
-            // Notification Permission Prompt (Android 13+)
-            if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Amber500.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, Amber600.copy(alpha = 0.5f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = Amber600)
-                                Spacer(modifier = Modifier.width(10.dp))
+            // Full-Screen Lock-Screen Adhan Readiness Card
+            item {
+                val allReady = hasNotifPermission && fullScreenReady && exactAlarmReady
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (allReady) SuccessGreen.copy(alpha = 0.1f) else Amber500.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, if (allReady) SuccessGreen.copy(alpha = 0.45f) else Amber600.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AnimatedAdhanBell(
+                                size = 24.dp,
+                                tint = if (allReady) SuccessGreen else Amber600,
+                                active = !allReady
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "اسمح بالإشعارات ليعمل الأذان وتذكير الأذكار تلقائياً.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium
+                                    text = if (allReady) "شاشة الأذان الكاملة جاهزة وتعمل تلقائياً" else "تفعيل شاشة الأذان الكاملة فوق قفل الهاتف",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = if (allReady) "سيضيء الهاتف وتظهر شاشة الأذان الكاملة فور دخول وقت الصلاة." else "فعّل الأذونات التالية ليظهر الأذان على كامل الشاشة حتى عند قفل الهاتف.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+
+                        if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             Button(
                                 onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                                 colors = ButtonDefaults.buttonColors(containerColor = Sapphire800, contentColor = Amber500),
-                                modifier = Modifier.testTag("grant_notif_btn")
+                                modifier = Modifier.fillMaxWidth().testTag("grant_notif_btn")
                             ) {
-                                Text("تفعيل")
+                                Text("السماح بإشعارات الأذان", fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        if (!fullScreenReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            Button(
+                                onClick = { AdhanAlarmScheduler.openFullScreenIntentSettings(context) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Sapphire800, contentColor = Amber500),
+                                modifier = Modifier.fillMaxWidth().testTag("grant_fullscreen_adhan_btn")
+                            ) {
+                                Text("تفعيل ظهور الأذان بملء الشاشة فوق القفل", fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        if (!exactAlarmReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            OutlinedButton(
+                                onClick = { AdhanAlarmScheduler.openExactAlarmSettings(context) },
+                                border = BorderStroke(1.dp, Amber600),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Sapphire900),
+                                modifier = Modifier.fillMaxWidth().testTag("grant_exact_alarm_btn")
+                            ) {
+                                Text("تفعيل دقة موعد المنبه (في الثانية تماماً)", fontWeight = FontWeight.Bold)
                             }
                         }
                     }

@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,6 +65,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,8 +103,13 @@ import com.example.prayer.PrayerPrefs
 import com.example.prayer.PrayerTimesCalculator
 import com.example.prayer.PrayerType
 import com.example.ui.components.AcademyMediaImage
+import com.example.ui.components.AnimatedAdhanBell
+import com.example.ui.components.AnimatedAudioBars
+import com.example.ui.components.AnimatedCrescentGlow
+import com.example.ui.components.AnimatedSparkleIcon
 import com.example.ui.components.AnnouncementTicker
 import com.example.ui.components.DailyAyahCatalog
+import com.example.ui.components.FloatingGoldenStars
 import com.example.ui.components.HijriDateHelper
 import com.example.ui.components.IslamicGeometricOverlay
 import com.example.ui.components.KhatmTrackerPrefs
@@ -160,13 +169,27 @@ fun HomeScreen(
     onOpenQibla: () -> Unit = {},
     onOpenLessons: () -> Unit = {},
     onOpenLibraryTab: (Int) -> Unit = {},
-    onOpenToolsTab: (Int) -> Unit = {}
+    onOpenToolsTab: (Int) -> Unit = {},
+    onOpenSacredMonths: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val prayerSettings = remember(context) { PrayerPrefs.load(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var prayerSettings by remember(context) { mutableStateOf(PrayerPrefs.load(context)) }
     var khatmState by remember(context) { mutableStateOf(KhatmTrackerPrefs.load(context)) }
     var ibadahState by remember(context) { mutableStateOf(DailyIbadahTrackerPrefs.load(context)) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                prayerSettings = PrayerPrefs.load(context)
+                khatmState = KhatmTrackerPrefs.load(context)
+                ibadahState = DailyIbadahTrackerPrefs.load(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -237,7 +260,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.Mosque, contentDescription = null, tint = Sapphire900, modifier = Modifier.size(26.dp))
+                        AnimatedAudioBars(color = Sapphire900, barWidth = 3.5.dp, maxHeight = 22.dp)
                         Column(modifier = Modifier.weight(1f)) {
                             Text("يُرفع الأذان الآن • اضغط للشاشة الكاملة", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Sapphire900)
                             Text("${activeVoice.nameAr} — ${activeVoice.mosqueOrCountryAr}", style = MaterialTheme.typography.labelSmall, color = Sapphire900.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -282,6 +305,7 @@ fun HomeScreen(
                             )
                         )
                 )
+                FloatingGoldenStars(modifier = Modifier.matchParentSize())
 
                 Column(
                     modifier = Modifier
@@ -316,15 +340,31 @@ fun HomeScreen(
                                 color = Color.White.copy(alpha = 0.9f)
                             )
                         }
-                        Surface(
-                            onClick = onOpenAccount,
-                            shape = CircleShape,
-                            color = Amber500.copy(alpha = 0.24f),
-                            border = BorderStroke(1.5.dp, Amber500.copy(alpha = 0.75f)),
-                            modifier = Modifier.size(48.dp).testTag("home_account_avatar_button")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(userInitial, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Amber500)
+                            AnimatedCrescentGlow(size = 24.dp, tint = Amber500)
+                            Surface(
+                                onClick = onOpenAccount,
+                                shape = RoundedCornerShape(50),
+                                color = Amber500.copy(alpha = 0.22f),
+                                border = BorderStroke(1.2.dp, Amber500.copy(alpha = 0.78f)),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("home_account_avatar_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(28.dp).clip(CircleShape).background(Amber500),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(userInitial, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Sapphire900)
+                                    }
+                                    Text("حسابي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Amber500)
+                                }
                             }
                         }
                     }
@@ -343,7 +383,10 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("الصلاة القادمة • ${prayerSettings.activeCity.nameAr}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    AnimatedAdhanBell(size = 16.dp, tint = Amber500, active = nextPrayerInfo.remainingMillis <= 30 * 60_000L)
+                                    Text("الصلاة القادمة • ${prayerSettings.locationLabelAr}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(nextPrayerInfo.type.labelAr, fontFamily = AmiriFontFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Amber500)
                                     Text(timeFmt.format(Date(nextPrayerInfo.triggerMillis)), style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -507,6 +550,60 @@ fun HomeScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3b. Featured Blessed Seasons Banner (Rajab • Shaban • Ramadan • Dhul Hijjah)
+        item {
+            Spacer(modifier = Modifier.height(16.dp))
+            Surface(
+                onClick = { onOpenSacredMonths(0) },
+                shape = RoundedCornerShape(24.dp),
+                color = Sapphire900,
+                border = BorderStroke(1.2.dp, Amber500.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 860.dp)
+                    .padding(horizontal = 16.dp)
+                    .testTag("home_sacred_months_banner")
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    IslamicGeometricOverlay(color = Amber500, alpha = 0.08f, modifier = Modifier.matchParentSize())
+                    FloatingGoldenStars(modifier = Modifier.matchParentSize())
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AnimatedCrescentGlow(size = 30.dp, tint = Amber500)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("فضائل رجب وشعبان ورمضان", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Amber500)
+                                Text("المواسم المباركة • الأدعية • خطة الطاعات", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                            }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(
+                                listOf("رجب", "شعبان", "رمضان", "ذو الحجة", "عاشوراء", "السنن")
+                            ) { idx, label ->
+                                Surface(
+                                    onClick = { onOpenSacredMonths(idx) },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (idx == 2) Amber500 else Color.White.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, Amber500.copy(alpha = 0.55f)),
+                                    modifier = Modifier.heightIn(min = 40.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (idx == 2) Sapphire900 else Color.White,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                                     )
                                 }
                             }
@@ -712,7 +809,7 @@ fun HomeScreen(
                     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Surface(shape = CircleShape, color = Amber500, modifier = Modifier.size(48.dp)) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Sapphire900, modifier = Modifier.size(26.dp))
+                                AnimatedSparkleIcon(size = 26.dp, tint = Sapphire900)
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {

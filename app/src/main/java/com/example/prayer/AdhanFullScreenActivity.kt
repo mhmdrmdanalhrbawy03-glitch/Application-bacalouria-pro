@@ -66,6 +66,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.MainActivity
+import com.example.ui.components.AnimatedAdhanBell
+import com.example.ui.components.AnimatedAudioBars
+import com.example.ui.components.FloatingGoldenStars
 import com.example.ui.components.HijriDateHelper
 import com.example.ui.components.IslamicGeometricOverlay
 import com.example.ui.theme.Amber500
@@ -210,6 +213,10 @@ private fun AdhanFullScreenContent(
             alpha = 0.11f,
             modifier = Modifier.fillMaxSize()
         )
+        FloatingGoldenStars(
+            color = Amber500,
+            modifier = Modifier.fillMaxSize()
+        )
 
         Column(
             modifier = Modifier
@@ -233,11 +240,10 @@ private fun AdhanFullScreenContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
+                    AnimatedAdhanBell(
+                        size = 18.dp,
                         tint = Amber500,
-                        modifier = Modifier.size(16.dp)
+                        active = true
                     )
                     Text(
                         text = "$hijriDate • $cityLabel",
@@ -321,12 +327,16 @@ private fun AdhanFullScreenContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = null,
-                            tint = Amber500,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        if (isPlaying) {
+                            AnimatedAudioBars(color = Amber500, barWidth = 3.5.dp, maxHeight = 20.dp)
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = null,
+                                tint = Amber500,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(horizontalAlignment = Alignment.Start) {
                             Text(

@@ -1,5 +1,8 @@
 package com.example.data
 
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,8 +28,98 @@ sealed interface GitHubUpdateCheckResult {
 }
 
 /**
- * Automatically polls GitHub Releases API for the latest successful CI build APK
- * so every push/release triggers a seamless in-place update-over-update ("نسخة على نسخة").
+ * Tracks installed/attempted release keys so the in-app update gate never enters
+ * an infinite re-update loop after the user installs the latest release.
+ */
+object UpdateInstallTracker {
+    private const val PREFS = "noor_update_tracker_prefs"
+    private const val KEY_INSTALLED_RELEASE_KEY = "installed_release_key"
+    private const val KEY_INSTALLED_AT_UPDATE_TIME = "installed_at_last_update_time"
+    private const val KEY_PENDING_RELEASE_KEY = "pending_release_key"
+    private const val KEY_PENDING_PREV_UPDATE_TIME = "pending_prev_update_time"
+    private const val KEY_PENDING_VERSION_NAME = "pending_version_name"
+
+    fun buildReleaseKey(config: AppUpdateConfig, tagName: String = "", apkSizeBytes: Long = 0L): String {
+        val cleanTag = tagName.trim().lowercase(Locale.US).ifBlank { config.latestVersionName.trim().lowercase(Locale.US) }
+        val cleanUrl = config.apkUrl.trim()
+        return "$cleanTag|${config.latestVersionCode}|$apkSizeBytes|$cleanUrl"
+    }
+
+    @Suppress("DEPRECATION")
+    fun currentPackageLastUpdateTime(context: Context): Long = runCatching {
+        val pm = context.packageManager
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0L))
+        } else {
+            pm.getPackageInfo(context.packageName, 0)
+        }
+        info.lastUpdateTime
+    }.getOrDefault(0L)
+
+    fun markInstallerLaunched(context: Context, releaseKey: String, versionName: String) {
+        val currentUpdateTime = currentPackageLastUpdateTime(context)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PENDING_RELEASE_KEY, releaseKey)
+            .putString(KEY_PENDING_VERSION_NAME, versionName)
+            .putLong(KEY_PENDING_PREV_UPDATE_TIME, currentUpdateTime)
+            .apply()
+    }
+
+    /**
+     * Checks if Android updated the package after launching the installer.
+     * If so, permanently marks the pending release as installed so the gate will not loop.
+     */
+    fun confirmPendingIfUpdated(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val pendingKey = prefs.getString(KEY_PENDING_RELEASE_KEY, null).orEmpty()
+        if (pendingKey.isBlank()) return false
+        val prevUpdateTime = prefs.getLong(KEY_PENDING_PREV_UPDATE_TIME, 0L)
+        val currentUpdateTime = currentPackageLastUpdateTime(context)
+        return if (currentUpdateTime > prevUpdateTime && prevUpdateTime > 0L) {
+            prefs.edit()
+                .putString(KEY_INSTALLED_RELEASE_KEY, pendingKey)
+                .putLong(KEY_INSTALLED_AT_UPDATE_TIME, currentUpdateTime)
+                .remove(KEY_PENDING_RELEASE_KEY)
+                .remove(KEY_PENDING_PREV_UPDATE_TIME)
+                .remove(KEY_PENDING_VERSION_NAME)
+                .apply()
+            true
+        } else {
+            false
+        }
+    }
+
+    fun markReleaseAlreadyInstalled(context: Context, releaseKey: String) {
+        val currentUpdateTime = currentPackageLastUpdateTime(context)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_INSTALLED_RELEASE_KEY, releaseKey)
+            .putLong(KEY_INSTALLED_AT_UPDATE_TIME, currentUpdateTime)
+            .remove(KEY_PENDING_RELEASE_KEY)
+            .apply()
+    }
+
+    fun isReleaseAlreadyInstalled(context: Context, releaseKey: String): Boolean {
+        confirmPendingIfUpdated(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val installedKey = prefs.getString(KEY_INSTALLED_RELEASE_KEY, null).orEmpty()
+        return installedKey.isNotBlank() && installedKey == releaseKey
+    }
+
+    fun isInstalledVersionMatches(context: Context, remoteUrl: String, remoteVersionCode: Long): Boolean {
+        confirmPendingIfUpdated(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val installedKey = prefs.getString(KEY_INSTALLED_RELEASE_KEY, null).orEmpty()
+        if (installedKey.isBlank()) return false
+        // Exact same APK URL and versionCode already installed from inside the app
+        return installedKey.endsWith("|$remoteUrl") && installedKey.contains("|$remoteVersionCode|")
+    }
+}
+
+/**
+ * Automatically checks for newer releases so every update installs cleanly in-place
+ * ("نسخة على نسخة") without looping on the same version after installation.
  */
 object GitHubAutoUpdateChecker {
     private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
@@ -76,8 +169,13 @@ object GitHubAutoUpdateChecker {
         firestoreConfig: AppUpdateConfig?,
         installedVersionCode: Int = BuildConfig.VERSION_CODE,
         installedVersionName: String = BuildConfig.VERSION_NAME,
-        installedCommitSha: String = BuildConfig.BUILD_COMMIT_SHA
+        installedCommitSha: String = BuildConfig.BUILD_COMMIT_SHA,
+        context: Context? = null
     ): GitHubUpdateCheckResult = withContext(Dispatchers.IO) {
+        if (context != null) {
+            UpdateInstallTracker.confirmPendingIfUpdated(context)
+        }
+
         if (firestoreConfig?.autoCheckGitHub == false) {
             return@withContext GitHubUpdateCheckResult.Idle
         }
@@ -94,7 +192,6 @@ object GitHubAutoUpdateChecker {
             val releaseJson = when {
                 latestResult.first != null -> latestResult.first
                 latestResult.second == 404 -> {
-                    // Fallback to recent releases list (handles prerelease-only repos)
                     fetchFirstReleaseFromList(repo, installedVersionName)
                 }
                 else -> {
@@ -158,13 +255,37 @@ object GitHubAutoUpdateChecker {
             }
 
             val remoteCode = remoteVersionCode
+            val semverComparison = compareVersionStrings(remoteVersionName, installedVersionName)
+
+            val candidateConfig = AppUpdateConfig(
+                id = "github_latest",
+                latestVersionCode = remoteCode ?: installedVersionCode.toLong(),
+                minRequiredVersionCode = remoteCode ?: installedVersionCode.toLong(),
+                latestVersionName = remoteVersionName.ifBlank { "تحديث جديد" },
+                title = releaseTitle.ifBlank { "تحديث جديد لنور القرآن" },
+                releaseNotes = "",
+                apkUrl = apkUrl,
+                githubRepo = repo,
+                autoCheckGitHub = true,
+                mandatory = true
+            )
+            val releaseKey = UpdateInstallTracker.buildReleaseKey(candidateConfig, tagName, apkSizeBytes)
+
+            // Guard against infinite update loop: if user ALREADY installed this exact release key, report UpToDate.
+            if (context != null && UpdateInstallTracker.isReleaseAlreadyInstalled(context, releaseKey)) {
+                return@withContext GitHubUpdateCheckResult.UpToDate(repo, tagName)
+            }
+
+            // Strictly compare versionCode when available (never trigger loop on commit SHA mismatch when versionCode matches!).
             val isNewerByVersionCode = remoteCode != null && remoteCode > installedVersionCode.toLong()
-            val isNewerBySemver = remoteCode == null && compareVersionStrings(remoteVersionName, installedVersionName) > 0
-            val isNewerByCommit = remoteCommitSha.isNotBlank() &&
+            val isNewerBySemver = remoteCode == null && semverComparison > 0
+            // Commit-only fallback ONLY if neither versionCode nor semver could decide AND release wasn't installed yet
+            val isNewerByCommit = remoteCode == null &&
+                semverComparison == 0 &&
+                remoteCommitSha.isNotBlank() &&
                 installedCommitSha.isNotBlank() &&
                 !installedCommitSha.lowercase(Locale.US).startsWith(remoteCommitSha.take(7)) &&
-                !remoteCommitSha.startsWith(installedCommitSha.lowercase(Locale.US).take(7)) &&
-                (remoteCode == null || remoteCode >= installedVersionCode.toLong())
+                !remoteCommitSha.startsWith(installedCommitSha.lowercase(Locale.US).take(7))
 
             val shouldUpdate = isNewerByVersionCode || isNewerBySemver || isNewerByCommit
             if (!shouldUpdate) {
@@ -175,13 +296,10 @@ object GitHubAutoUpdateChecker {
                 .trim()
                 .ifBlank { "تحديث جديد جاهز للتثبيت فوق النسخة الحالية مباشرة بدون فقدان بياناتك." }
 
-            val effectiveCode = maxOf(
-                remoteVersionCode ?: (installedVersionCode.toLong() + 1L),
-                installedVersionCode.toLong() + 1L
-            )
+            val effectiveCode = remoteCode ?: (installedVersionCode.toLong() + 1L)
 
             val updateConfig = AppUpdateConfig(
-                id = "github_latest",
+                id = releaseKey,
                 latestVersionCode = effectiveCode,
                 minRequiredVersionCode = effectiveCode,
                 latestVersionName = remoteVersionName.ifBlank { "تحديث جديد" },
@@ -200,7 +318,7 @@ object GitHubAutoUpdateChecker {
                 tagName = tagName,
                 publishedAt = publishedAt
             )
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             GitHubUpdateCheckResult.Error(
                 "تعذّر الاتصال بخادم التحديثات. تحقق من اتصالك بالإنترنت وأعد المحاولة."
             )

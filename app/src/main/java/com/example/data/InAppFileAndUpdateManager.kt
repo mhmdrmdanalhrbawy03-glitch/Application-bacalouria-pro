@@ -292,9 +292,13 @@ object InAppDownloadManager {
 
             val installedCode = packageVersionCode(installedInfo)
             val newCode = packageVersionCode(archiveInfo)
-            if (newCode < installedCode) {
+            if (newCode <= installedCode) {
                 return ApkValidationResult.Invalid(
-                    "الإصدار المحمّل ($newCode) أقدم من المثبّت حالياً ($installedCode). لا يمكن التثبيت فوق نسخة أحدث."
+                    if (newCode == installedCode) {
+                        "هذا التحديث مثبّت لديك بالفعل! أنت تعمل على أحدث إصدار متاح."
+                    } else {
+                        "الإصدار المحمّل أقدم من المثبّت حالياً. أنت تعمل على إصدار أحدث بالفعل."
+                    }
                 )
             }
 
