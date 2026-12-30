@@ -14,11 +14,13 @@ import com.example.data.StudyMaterial
 import com.example.data.Teacher
 import com.example.data.VideoLesson
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ResponseStoppedException
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
@@ -43,11 +45,11 @@ import java.util.UUID
 private const val TAG = "AiAssistantVM"
 private const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
 private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 24_000L
+private const val FALLBACK_TIMEOUT_MS = 34_000L
 
-private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
-private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|500|502|503|504)\\b")
+private val NON_TRANSIENT_AUTH_REGEX = Regex("\\b(?:401|403)\\b")
 private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "unavailable",
     "overloaded",
@@ -57,7 +59,12 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "quota",
     "rate limit",
     "too many requests",
-    "deadline exceeded"
+    "deadline exceeded",
+    "internal error",
+    "try again",
+    "not found",
+    "not supported",
+    "temporarily"
 )
 
 enum class AiMode(
@@ -94,6 +101,8 @@ data class AiChatMessage(
     val quiz: AiQuizPayload? = null,
     val isStreaming: Boolean = false,
     val isError: Boolean = false,
+    val retryPrompt: String? = null,
+    val retryImage: Bitmap? = null,
     val modelLabel: String = ""
 )
 
@@ -125,23 +134,20 @@ class AiAssistantViewModel : ViewModel() {
     private val conversationHistory = mutableListOf<Content>()
     private var activeJob: Job? = null
 
+    @Volatile
     private var cachedContextSummary: String = ""
 
-    private fun buildSystemInstruction(): String = buildString {
-        appendLine("أنت «مساعد نور القرآن الذكي»، مساعد قرآني وتعليمي عربي أمين، دقيق، وميسّر داخل تطبيق «نور القرآن».")
-        appendLine("قواعد أساسية:")
-        appendLine("1. تعامل مع القرآن الكريم بأقصى درجات التوقير والأمانة العلمية؛ لا تختلق أي آية قرآنية أو حديثاً أو تفسيراً أبداً، واذكر اسم السورة ورقم الآية بدقة متى أمكن.")
-        appendLine("2. عند تفسير الآيات، اعتمد على أمهات كتب التفسير الموثوقة (كالتفسير الميسر وابن كثير والسعدي) بأسلوب عربي واضح ومنظم يعين على الفهم والتدبر والعمل.")
-        appendLine("3. عند شرح أحكام التجويد، وضّح القاعدة ببساطة وقدّم أمثلة صحيحة من المصحف الشريف مع بيان موضع الغنة أو المد أو القلقلة.")
-        appendLine("4. في المسائل الفقهية الخلافية والفتاوى الشرعية الخاصة، ذكّر المستخدم بلطف بمراجعة العلماء المختصين وجهات الإفتاء المعتمدة.")
-        appendLine("5. إذا أرسل المستخدم صورة صفحة مصحف أو درس تجويد، حللها واشرح المعاني والأحكام الواردة فيها بوضوح.")
-        appendLine("6. عندما يسأل المستخدم عن الدورات أو القرّاء أو التلاوات أو الملفات، اعتمد على بيانات المنصة المرفقة فقط دون اختلاق أسماء أو تفاصيل.")
-        if (cachedContextSummary.isNotBlank()) {
-            appendLine()
-            appendLine("بيانات منصة نور القرآن الحالية (للمرجعية فقط):")
-            appendLine(cachedContextSummary)
-        }
-    }
+    private fun baseSystemInstruction(): String = """
+        أنت «مساعد نور القرآن الذكي»، مساعد قرآني وتعليمي عربي أمين، دقيق، وميسّر داخل تطبيق «نور القرآن».
+        قواعد أساسية:
+        1. تعامل مع القرآن الكريم بأقصى درجات التوقير والأمانة العلمية؛ لا تختلق أي آية قرآنية أو حديثاً أو تفسيراً أبداً، واذكر اسم السورة ورقم الآية بدقة متى أمكن.
+        2. عند تفسير الآيات، اعتمد على أمهات كتب التفسير الموثوقة (كالتفسير الميسر وابن كثير والسعدي) بأسلوب عربي واضح ومنظم يعين على الفهم والتدبر والعمل.
+        3. عند شرح أحكام التجويد، وضّح القاعدة ببساطة وقدّم أمثلة صحيحة من المصحف الشريف مع بيان موضع الغنة أو المد أو القلقلة.
+        4. في المسائل الفقهية الخلافية والفتاوى الشرعية الخاصة، ذكّر المستخدم بلطف بمراجعة العلماء المختصين وجهات الإفتاء المعتمدة.
+        5. إذا أرسل المستخدم صورة صفحة مصحف أو درس تجويد، حللها واشرح المعاني والأحكام الواردة فيها بوضوح.
+        6. عندما يسأل المستخدم عن الدورات أو القرّاء أو التلاوات أو الملفات، اعتمد فقط على السياق المرفق دون اختلاق أسماء أو تفاصيل.
+        7. اكتب ردوداً واضحة ومرتبة ومريحة للعين بدون حشو زائد، مع تشكيل الآيات القرآنية إن كنت متأكداً منها تماماً.
+    """.trimIndent()
 
     private fun quizSchema(): Schema = Schema.obj(
         properties = mapOf(
@@ -173,7 +179,7 @@ class AiAssistantViewModel : ViewModel() {
                     thinkingLevel = level
                 }
             },
-            systemInstruction = content { text(buildSystemInstruction()) }
+            systemInstruction = content { text(baseSystemInstruction()) }
         )
 
     private fun createQuizModel(modelName: String, level: ThinkingLevel): GenerativeModel =
@@ -182,12 +188,12 @@ class AiAssistantViewModel : ViewModel() {
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = quizSchema()
-                maxOutputTokens = 4096
+                maxOutputTokens = 8192
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = level
                 }
             },
-            systemInstruction = content { text(buildSystemInstruction()) }
+            systemInstruction = content { text(baseSystemInstruction()) }
         )
 
     private val primaryChatModel by lazy {
@@ -207,23 +213,22 @@ class AiAssistantViewModel : ViewModel() {
     }
 
     fun updateAcademyContext(ctx: AcademyAiContext) {
-        val courseLines = ctx.courses.take(15).joinToString(" | ") { c ->
+        val courseLines = ctx.courses.take(12).joinToString(" | ") { c ->
             val price = if (c.paid) c.priceText.ifBlank { "مدفوع" } else "مجاني"
             "${c.title} (${c.subject} - $price)"
         }
-        val teacherLines = ctx.teachers.take(12).joinToString(" | ") { "${it.name} (${it.specialty})" }
-        val videoLines = ctx.videos.take(10).joinToString(" | ") { it.title }
-        val matLines = ctx.materials.take(10).joinToString(" | ") { "${it.title} [${it.fileType}]" }
-        val examLines = ctx.exams.take(10).joinToString(" | ") { "${it.title} (${it.questions.size} سؤال)" }
+        val teacherLines = ctx.teachers.take(10).joinToString(" | ") { "${it.name} (${it.specialty})" }
+        val videoLines = ctx.videos.take(8).joinToString(" | ") { it.title }
+        val matLines = ctx.materials.take(8).joinToString(" | ") { "${it.title} [${it.fileType}]" }
+        val examLines = ctx.exams.take(8).joinToString(" | ") { "${it.title} (${it.questions.size} سؤال)" }
 
         cachedContextSummary = buildString {
-            appendLine("- اسم المنصة: ${ctx.academyName}")
-            appendLine("- دور المستخدم الحالي: ${AppRoles.roleLabelAr(ctx.userRole)} ${if (ctx.userName.isNotBlank()) "(${ctx.userName})" else ""}")
-            if (courseLines.isNotBlank()) appendLine("- الدورات القرآنية المتاحة: $courseLines")
-            if (teacherLines.isNotBlank()) appendLine("- القرّاء والمعلمون: $teacherLines")
-            if (videoLines.isNotBlank()) appendLine("- التلاوات والفيديوهات: $videoLines")
-            if (matLines.isNotBlank()) appendLine("- الكتب والملفات: $matLines")
-            if (examLines.isNotBlank()) appendLine("- الاختبارات: $examLines")
+            appendLine("المنصة: ${ctx.academyName} | الدور: ${AppRoles.roleLabelAr(ctx.userRole)}")
+            if (courseLines.isNotBlank()) appendLine("الدورات: $courseLines")
+            if (teacherLines.isNotBlank()) appendLine("القرّاء والمعلمون: $teacherLines")
+            if (videoLines.isNotBlank()) appendLine("الفيديوهات: $videoLines")
+            if (matLines.isNotBlank()) appendLine("الكتب والملفات: $matLines")
+            if (examLines.isNotBlank()) appendLine("الاختبارات: $examLines")
         }
     }
 
@@ -248,19 +253,60 @@ class AiAssistantViewModel : ViewModel() {
         }
     }
 
-    private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) {
+    fun retryMessage(failedMessage: AiChatMessage) {
+        val prompt = failedMessage.retryPrompt ?: return
+        if (_isGenerating.value) return
+        _selectedMode.value = failedMessage.mode
+        // Remove the failed error bubble and its preceding user bubble if it matches, then re-send cleanly
+        val currentList = _messages.value
+        val idx = currentList.indexOfFirst { it.id == failedMessage.id }
+        _messages.value = if (idx > 0 && currentList[idx - 1].isUser && currentList[idx - 1].text == prompt) {
+            currentList.filterIndexed { i, _ -> i != idx && i != idx - 1 }
+        } else {
+            currentList.filterNot { it.id == failedMessage.id }
+        }
+        sendMessage(prompt, failedMessage.retryImage)
+    }
+
+    fun askAboutAyah(surahName: String, ayahNumber: Int, ayahText: String) {
+        _selectedMode.value = AiMode.TUTOR
+        val prompt = "فسّر لي قوله تعالى من $surahName (آية $ayahNumber): «$ayahText» مع بيان المعنى الميسّر وأهم اللطائف التدبرية وأبرز حكم تجويدي فيها."
+        if (_isGenerating.value) {
+            stopGeneration()
+        }
+        sendMessage(prompt, null)
+    }
+
+    private fun isAppCheckOrAuthBlock(e: Exception): Boolean {
+        val message = e.message.orEmpty().lowercase()
+        if ("app check" in message || "appcheck" in message || "attestation" in message) return true
+        return NON_TRANSIENT_AUTH_REGEX.containsMatchIn(message)
+    }
+
+    private fun shouldFallbackToSecondary(e: Exception): Boolean {
+        if (isAppCheckOrAuthBlock(e)) return false
+        if (e is RequestTimeoutException || e is QuotaExceededException || e is ResponseStoppedException) {
             return true
         }
-        if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
-            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
-                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        val message = e.message.orEmpty().lowercase()
+        if (TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) return true
+        if (TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }) return true
+        return e is ServerException && !NON_TRANSIENT_AUTH_REGEX.containsMatchIn(message)
+    }
+
+    private fun sanitizeHistory(raw: List<Content>): List<Content> {
+        val result = mutableListOf<Content>()
+        for (item in raw.takeLast(12)) {
+            val role = item.role?.lowercase().orEmpty()
+            if (result.isEmpty() && role != "user") continue
+            val prevRole = result.lastOrNull()?.role?.lowercase().orEmpty()
+            if (role == prevRole) continue
+            result.add(item)
         }
-        return false
+        if (result.lastOrNull()?.role?.lowercase() == "user") {
+            result.removeAt(result.lastIndex)
+        }
+        return result
     }
 
     private suspend fun <T> runWithFallback(
@@ -278,13 +324,13 @@ class AiAssistantViewModel : ViewModel() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) {
+            if (!shouldFallbackToSecondary(e)) {
                 throw e
             }
-            Log.w(TAG, "Primary model hit transient failure; falling back", e)
+            Log.w(TAG, "Primary model failed (${e.javaClass.simpleName}); falling back to $FALLBACK_MODEL_NAME", e)
             onUsingFallback()
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, "Gemini Flash-Lite") }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, "Flash-Lite") }
     }
 
     fun sendMessage(rawPrompt: String, attachedImage: Bitmap? = null) {
@@ -293,7 +339,7 @@ class AiAssistantViewModel : ViewModel() {
         if (_isGenerating.value) return
 
         val mode = _selectedMode.value
-        val userDisplayText = trimmed.ifBlank { "اشرح وحل ما في هذه الصورة بالتفصيل." }
+        val userDisplayText = trimmed.ifBlank { "اشرح ما في هذه الصورة من معانٍ أو أحكام تجويد بالتفصيل." }
 
         val userMsg = AiChatMessage(
             isUser = true,
@@ -313,13 +359,26 @@ class AiAssistantViewModel : ViewModel() {
         _messages.value = _messages.value + userMsg + placeholderMsg
         _isGenerating.value = true
         _statusMessage.value = if (mode == AiMode.QUIZ && attachedImage == null) {
-            "جاري توليد اختبار تفاعلي مخصص..."
+            "جاري إعداد اختبار تفاعلي..."
         } else {
-            "جاري التفكير..."
+            "جاري التفكير وكتابة الإجابة..."
         }
 
         activeJob = viewModelScope.launch {
             try {
+                // Confirm FirebaseApp is initialized before touching Firebase.ai
+                if (runCatching { FirebaseApp.getInstance() }.isFailure) {
+                    replaceMessage(
+                        assistantMsgId,
+                        text = "تعذّر تهيئة خدمة Firebase داخل التطبيق. أعد فتح التطبيق وتأكد من اتصال الإنترنت.",
+                        isStreaming = false,
+                        isError = true,
+                        retryPrompt = userDisplayText,
+                        retryImage = attachedImage
+                    )
+                    return@launch
+                }
+
                 if (mode == AiMode.QUIZ && attachedImage == null) {
                     handleQuizGeneration(assistantMsgId, userDisplayText)
                 } else {
@@ -329,19 +388,23 @@ class AiAssistantViewModel : ViewModel() {
                 Log.e(TAG, "AI generation timed out after fallback", e)
                 replaceMessage(
                     assistantMsgId,
-                    text = "انتهت مهلة الاستجابة من الخادم. تحقق من اتصال الإنترنت وأعد المحاولة.",
+                    text = "انتهت مهلة الاستجابة من الخادم. تأكد من قوة اتصال الإنترنت ثم اضغط «إعادة المحاولة».",
                     isStreaming = false,
-                    isError = true
+                    isError = true,
+                    retryPrompt = userDisplayText,
+                    retryImage = attachedImage
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Firebase AI generation failed", e)
+                Log.e(TAG, "Firebase AI generation failed: ${e.javaClass.simpleName} - ${e.message}", e)
                 replaceMessage(
                     assistantMsgId,
                     text = friendlyAiError(e),
                     isStreaming = false,
-                    isError = true
+                    isError = true,
+                    retryPrompt = userDisplayText,
+                    retryImage = attachedImage
                 )
             } finally {
                 _isGenerating.value = false
@@ -363,7 +426,7 @@ class AiAssistantViewModel : ViewModel() {
             primary = primaryQuizModel,
             fallback = fallbackQuizModel,
             onUsingFallback = {
-                _statusMessage.value = "التبديل تلقائياً إلى المحرك الأسرع..."
+                _statusMessage.value = "التبديل تلقائياً إلى المحرك السريع..."
             }
         ) { model, label ->
             usedModel = label
@@ -378,14 +441,26 @@ class AiAssistantViewModel : ViewModel() {
         if (jsonString.isBlank()) {
             replaceMessage(
                 assistantMsgId,
-                text = "أعاد المساعد استجابة فارغة. جرّب إعادة صياغة الموضوع.",
+                text = "أعاد المساعد استجابة فارغة. جرّب إعادة صياغة الموضوع أو الضغط على إعادة المحاولة.",
                 isStreaming = false,
-                isError = true
+                isError = true,
+                retryPrompt = topic
             )
             return
         }
 
-        val json = JSONObject(jsonString)
+        val json = runCatching { JSONObject(jsonString) }.getOrNull()
+        if (json == null) {
+            replaceMessage(
+                assistantMsgId,
+                text = "تعذّر تنظيم أسئلة الاختبار هذه المرة. اضغط «إعادة المحاولة» أو غيّر صياغة الموضوع.",
+                isStreaming = false,
+                isError = true,
+                retryPrompt = topic
+            )
+            return
+        }
+
         val title = json.optString("title", "اختبار تفاعلي سريع")
         val qArr = json.optJSONArray("questions")
         val parsedQuestions = mutableListOf<AiQuizQuestion>()
@@ -410,14 +485,15 @@ class AiAssistantViewModel : ViewModel() {
         if (parsedQuestions.isEmpty()) {
             replaceMessage(
                 assistantMsgId,
-                text = "تعذّر تنظيم أسئلة الاختبار. جرّب تحديد الدرس أو الموضوع بدقة أكبر.",
+                text = "تعذّر إنشاء أسئلة الاختبار. جرّب تحديد اسم السورة أو الحكم بوضوح.",
                 isStreaming = false,
-                isError = true
+                isError = true,
+                retryPrompt = topic
             )
             return
         }
 
-        val summaryLine = "تم إعداد «$title» (${parsedQuestions.size} أسئلة). اختر الإجابة الصحيحة لكل سؤال لتظهر النتيجة والشرح فوراً:"
+        val summaryLine = "تم إعداد «$title» (${parsedQuestions.size} أسئلة). اختر الإجابة الصحيحة لكل سؤال:"
         _messages.value = _messages.value.map { msg ->
             if (msg.id == assistantMsgId) {
                 msg.copy(
@@ -447,53 +523,84 @@ class AiAssistantViewModel : ViewModel() {
             AiMode.ADMIN -> "[وضع مساعد الإدارة — اكتب صياغة راقية وجاهزة للنشر داخل منصة نور القرآن]"
             AiMode.QUIZ -> "[أجب بشكل تفاعلي مع أسئلة مراجعة في القرآن والتجويد]"
         }
-        val effectivePrompt = "$modePrefix\n$userDisplayText"
+        val needsPlatformContext = listOf("دور", "كورس", "قارئ", "شيخ", "مشايخ", "منص", "كتاب", "ملف", "اختبار", "فيديو", "معلم")
+            .any { userDisplayText.contains(it) }
+        val contextBlock = if (needsPlatformContext && cachedContextSummary.isNotBlank()) {
+            "\n[مرجع بيانات التطبيق الحالي:]\n$cachedContextSummary\n"
+        } else ""
+        val effectivePrompt = "$modePrefix$contextBlock\n$userDisplayText"
 
-        val historySnapshot = conversationHistory.takeLast(12).toList()
+        val historySnapshot = sanitizeHistory(conversationHistory)
         var usedModel = "Gemini 4"
 
         val replyText = runWithFallback(
             primary = primaryChatModel,
             fallback = fallbackChatModel,
             onUsingFallback = {
-                _statusMessage.value = "التبديل تلقائياً إلى المحرك الأسرع..."
+                _statusMessage.value = "التبديل تلقائياً إلى المحرك السريع..."
             }
         ) { model, label ->
             usedModel = label
             val buffer = StringBuilder()
-            val stream = if (attachedImage != null) {
-                val multimodalContent = content {
-                    image(attachedImage)
-                    text(effectivePrompt)
+
+            suspend fun collectFromStream(useHistory: Boolean) {
+                val stream = if (attachedImage != null) {
+                    val multimodalContent = content {
+                        image(attachedImage)
+                        text(effectivePrompt)
+                    }
+                    model.generateContentStream(multimodalContent)
+                } else if (useHistory && historySnapshot.isNotEmpty()) {
+                    val chat = model.startChat(history = historySnapshot)
+                    chat.sendMessageStream(effectivePrompt)
+                } else {
+                    model.generateContentStream(effectivePrompt)
                 }
-                model.generateContentStream(multimodalContent)
-            } else {
-                val chat = model.startChat(history = historySnapshot)
-                chat.sendMessageStream(effectivePrompt)
+
+                stream.collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        buffer.append(delta)
+                        replaceMessage(
+                            assistantMsgId,
+                            text = buffer.toString(),
+                            isStreaming = true,
+                            isError = false,
+                            modelLabel = usedModel
+                        )
+                    }
+                }
             }
 
-            stream.collect { chunk ->
-                val delta = chunk.text
-                if (!delta.isNullOrEmpty()) {
-                    buffer.append(delta)
-                    replaceMessage(
-                        assistantMsgId,
-                        text = buffer.toString(),
-                        isStreaming = true,
-                        isError = false,
-                        modelLabel = usedModel
-                    )
+            try {
+                collectFromStream(useHistory = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // If chat history caused a bad-request (e.g. role mismatch), retry once without history
+                val lower = e.message.orEmpty().lowercase()
+                if (attachedImage == null && historySnapshot.isNotEmpty() && buffer.isEmpty() &&
+                    ("400" in lower || "role" in lower || "history" in lower || "alternat" in lower)
+                ) {
+                    Log.w(TAG, "Chat history rejected; retrying statelessly", e)
+                    conversationHistory.clear()
+                    collectFromStream(useHistory = false)
+                } else {
+                    throw e
                 }
             }
+
             buffer.toString()
         }
 
         if (replyText.isBlank()) {
             replaceMessage(
                 assistantMsgId,
-                text = "أعاد النموذج إجابة فارغة. جرّب إعادة طرح السؤال.",
+                text = "أعاد النموذج إجابة فارغة. اضغط «إعادة المحاولة» أو غيّر صياغة السؤال.",
                 isStreaming = false,
-                isError = true
+                isError = true,
+                retryPrompt = userDisplayText,
+                retryImage = attachedImage
             )
             return
         }
@@ -515,7 +622,9 @@ class AiAssistantViewModel : ViewModel() {
         text: String,
         isStreaming: Boolean,
         isError: Boolean,
-        modelLabel: String = ""
+        modelLabel: String = "",
+        retryPrompt: String? = null,
+        retryImage: Bitmap? = null
     ) {
         _messages.value = _messages.value.map { msg ->
             if (msg.id == id) {
@@ -523,31 +632,33 @@ class AiAssistantViewModel : ViewModel() {
                     text = text,
                     isStreaming = isStreaming,
                     isError = isError,
-                    modelLabel = modelLabel.ifBlank { msg.modelLabel }
+                    modelLabel = modelLabel.ifBlank { msg.modelLabel },
+                    retryPrompt = retryPrompt ?: msg.retryPrompt,
+                    retryImage = retryImage ?: msg.retryImage
                 )
             } else msg
         }
     }
 
     private fun friendlyAiError(e: Exception): String {
-        val raw = e.localizedMessage.orEmpty()
+        val raw = e.localizedMessage.orEmpty().ifBlank { e.message.orEmpty() }
         val lower = raw.lowercase()
+        val detail = if (raw.isNotBlank()) "\n\n(تفاصيل: ${raw.take(140)})" else ""
         return when {
-            "app check" in lower || "403" in lower ->
-                "تعذّر التحقق الأمني من التطبيق (App Check). تأكد من اتصال الإنترنت وتشغيل النسخة المحدثة من المنصة."
+            "app check" in lower || "appcheck" in lower || "attestation" in lower || "403" in lower ->
+                "تعذّر التحقق الأمني من التطبيق (App Check / 403). تأكد من تحديث التطبيق لأحدث إصدار من المنصة وتوصيل الإنترنت.$detail"
             "quota" in lower || "429" in lower || "rate limit" in lower ->
-                "تم الوصول لحد الاستخدام المؤقت للذكاء الاصطناعي. انتظر دقيقة وأعد المحاولة."
-            "network" in lower || "unable to resolve host" in lower || "timeout" in lower ->
-                "تعذّر الاتصال بخادم الذكاء الاصطناعي. تأكد من اتصال الإنترنت."
-            else -> raw.ifBlank { "حدث خطأ غير متوقع أثناء توليد الإجابة. أعد المحاولة." }
+                "وصلنا لحد الطلبات المؤقت للذكاء الاصطناعي. انتظر لحظة ثم اضغط «إعادة المحاولة»."
+            "network" in lower || "unable to resolve host" in lower || "timeout" in lower || "failed to connect" in lower ->
+                "تعذّر الوصول لخادم الذكاء الاصطناعي. تحقق من اتصال الإنترنت وأعد المحاولة."
+            "safety" in lower || "blocked" in lower ->
+                "تم حجب الرد بواسطة مرشح الأمان. حاول إعادة صياغة السؤال بشكل أوضح."
+            else ->
+                "حدث خطأ أثناء الاتصال بالمساعد الذكي.$detail"
         }
     }
 
     companion object {
-        /**
-         * Decodes and safely downscales a picked image URI on a background thread
-         * so multimodal payloads stay lightweight (well below the 20MB limit).
-         */
         suspend fun decodeScaledBitmap(context: Context, uri: Uri, maxDimPx: Int = 1280): Bitmap? =
             withContext(Dispatchers.IO) {
                 try {

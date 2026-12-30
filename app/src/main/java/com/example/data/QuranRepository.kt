@@ -158,11 +158,17 @@ object QuranRepository {
             for (i in 0 until uArr.length()) {
                 val obj = uArr.optJSONObject(i) ?: continue
                 val numInSurah = obj.optInt("numberInSurah", i + 1)
+                val rawText = obj.optString("text").trim()
+                val cleanedText = if (numInSurah == 1 && summary.number != 1 && summary.number != 9) {
+                    stripLeadingBismillah(rawText)
+                } else {
+                    rawText
+                }
                 ayahs.add(
                     QuranAyah(
                         numberInSurah = numInSurah,
                         globalNumber = obj.optInt("number", numInSurah),
-                        textUthmani = obj.optString("text").trim(),
+                        textUthmani = cleanedText.ifBlank { rawText },
                         tafsirMuyassar = muyassarMap[numInSurah].orEmpty(),
                         tafsirJalalayn = jalalaynMap[numInSurah].orEmpty(),
                         juz = obj.optInt("juz", 1),
@@ -293,5 +299,32 @@ object QuranRepository {
         val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_TAFSIR_EDITION, null)
         return QuranTafsirEdition.entries.firstOrNull { it.apiSlug == saved } ?: QuranTafsirEdition.MUYASSAR
+    }
+
+    fun saveShowTafsirInline(context: Context, show: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putBoolean("show_tafsir_inline", show)
+            .apply()
+    }
+
+    fun getShowTafsirInline(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("show_tafsir_inline", true)
+
+    private val bismillahPrefixes = listOf(
+        "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+        "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+        "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَـٰنِ ٱلرَّحِیمِ",
+        "بسم الله الرحمن الرحيم"
+    )
+
+    private fun stripLeadingBismillah(raw: String): String {
+        val trimmed = raw.trim().removePrefix("\uFEFF")
+        for (prefix in bismillahPrefixes) {
+            if (trimmed.startsWith(prefix)) {
+                return trimmed.removePrefix(prefix).trim()
+            }
+        }
+        return trimmed
     }
 }

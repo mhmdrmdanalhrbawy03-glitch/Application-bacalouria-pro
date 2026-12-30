@@ -46,9 +46,12 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Summarize
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -104,10 +107,11 @@ fun AiAssistantScreen(
     statusMessage: String?,
     isStaff: Boolean,
     academyName: String,
-    showBackButton: Boolean = false,
+    showBackButton: Boolean = true,
     onBack: () -> Unit = {},
     onSelectMode: (AiMode) -> Unit,
     onSendMessage: (String, Bitmap?) -> Unit,
+    onRetryMessage: (AiChatMessage) -> Unit = {},
     onStopGeneration: () -> Unit,
     onClearConversation: () -> Unit,
     onCopyFeedback: (String) -> Unit
@@ -175,24 +179,30 @@ fun AiAssistantScreen(
             .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
-        // Luxury AI Header
+        // Luxury Royal Emerald AI Header with geometric star lattice
         Surface(
             color = Sapphire900,
+            shadowElevation = 6.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(Sapphire900, Sapphire800, Color(0xFF0C3547))
+                        Brush.linearGradient(
+                            colors = listOf(Sapphire900, Sapphire800, Color(0xFF0A4736))
                         )
                     )
             ) {
+                com.example.ui.components.IslamicGeometricOverlay(
+                    color = Amber500,
+                    alpha = 0.08f,
+                    modifier = Modifier.matchParentSize()
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
@@ -212,7 +222,7 @@ fun AiAssistantScreen(
                                     tint = Color.White
                                 )
                             }
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
                         }
 
                         Box(
@@ -220,7 +230,7 @@ fun AiAssistantScreen(
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    Brush.linearGradient(listOf(Teal500, Amber500))
+                                    Brush.linearGradient(listOf(Amber500, Teal500))
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -244,7 +254,7 @@ fun AiAssistantScreen(
                             Text(
                                 text = statusMessage ?: selectedMode.subtitleAr,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isGenerating) Amber500 else Color.White.copy(alpha = 0.74f),
+                                color = if (isGenerating) Amber500 else Color.White.copy(alpha = 0.78f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -257,7 +267,7 @@ fun AiAssistantScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteSweep,
                                     contentDescription = "محادثة جديدة",
-                                    tint = Color.White.copy(alpha = 0.85f)
+                                    tint = Color.White.copy(alpha = 0.9f)
                                 )
                             }
                         }
@@ -348,7 +358,8 @@ fun AiAssistantScreen(
                             onCopy = {
                                 clipboardManager.setText(AnnotatedString(msg.text))
                                 onCopyFeedback("تم نسخ الإجابة بنجاح.")
-                            }
+                            },
+                            onRetry = { onRetryMessage(msg) }
                         )
                     }
                 }
@@ -601,7 +612,9 @@ private fun AiWelcomeState(
             Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = "أهلاً بك في مساعد $academyName الذكي",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = com.example.ui.theme.AmiriFontFamily
+                ),
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
@@ -709,7 +722,8 @@ private fun AiWelcomeState(
 @Composable
 private fun AiMessageBubble(
     message: AiChatMessage,
-    onCopy: () -> Unit
+    onCopy: () -> Unit,
+    onRetry: () -> Unit = {}
 ) {
     val alignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
     Box(
@@ -838,6 +852,23 @@ private fun AiMessageBubble(
                             strokeWidth = 2.dp,
                             color = Teal600
                         )
+                    }
+
+                    if (message.isError && message.retryPrompt != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = onRetry,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("ai_retry_button")
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("إعادة المحاولة الآن", fontWeight = FontWeight.Bold)
+                        }
                     }
 
                     message.quiz?.let { quizPayload ->

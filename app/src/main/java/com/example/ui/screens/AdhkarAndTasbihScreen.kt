@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import android.speech.tts.TextToSpeech
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,24 +24,35 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -44,9 +60,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -68,6 +81,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -82,8 +96,11 @@ import com.example.data.AdhkarData
 import com.example.prayer.AdhkarAudioCatalog
 import com.example.prayer.AdhkarAudioManager
 import com.example.prayer.AdhkarAudioTrack
+import com.example.ui.components.IslamicGeometricOverlay
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.CrimsonLive
 import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.SuccessGreen
@@ -101,14 +118,28 @@ private fun formatAudioMs(ms: Int): String {
     return String.format(Locale.US, "%02d:%02d", m, s)
 }
 
+private fun categoryIcon(cat: String): ImageVector = when {
+    cat.contains("صباح") -> Icons.Rounded.WbSunny
+    cat.contains("مساء") -> Icons.Rounded.NightsStay
+    cat.contains("صلاة") -> Icons.Rounded.Mosque
+    cat.contains("نوم") || cat.contains("استيقاظ") -> Icons.Rounded.Bedtime
+    cat.contains("منزل") || cat.contains("سفر") -> Icons.Rounded.Home
+    cat.contains("مسجد") || cat.contains("وضوء") -> Icons.Rounded.Mosque
+    cat.contains("قرآن") -> Icons.AutoMirrored.Rounded.MenuBook
+    else -> Icons.Rounded.Favorite
+}
+
 @Composable
 fun AdhkarAndTasbihScreen(
     onOpenPrayerAndAdhan: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Adhkar, 1 = Tasbih
-    var selectedCategory by remember { mutableStateOf(AdhkarData.categories.first()) }
+
+    // 0 = Categories Grid, 1 = Live 24/7 Radios, 2 = Tasbih
+    var selectedTab by remember { mutableIntStateOf(0) }
+    // When non-null, user is inside the serene focused reader for that category
+    var openedCategory by remember { mutableStateOf<String?>(null) }
     val counts = remember { mutableStateMapOf<String, Int>() }
 
     // Real Sheikh MP3 & 24/7 Live Radio State
@@ -137,7 +168,6 @@ fun AdhkarAndTasbihScreen(
         }
     }
 
-    // Optional single-item Arabic TTS fallback (only for individual tap on a dhikr card)
     var ttsReady by remember { mutableStateOf(false) }
     var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
 
@@ -146,7 +176,7 @@ fun AdhkarAndTasbihScreen(
         holder = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 holder?.language = Locale.forLanguageTag("ar")
-                holder?.setSpeechRate(0.92f)
+                holder?.setSpeechRate(0.9f)
                 ttsReady = true
             }
         }
@@ -160,24 +190,46 @@ fun AdhkarAndTasbihScreen(
         }
     }
 
-    val categoryItems = remember(selectedCategory) {
-        AdhkarData.all.filter { it.category == selectedCategory }
-    }
-    val categoryTracks = remember(selectedCategory) {
-        AdhkarAudioCatalog.tracksForCategory(selectedCategory)
-    }
-    var selectedTrackId by remember(selectedCategory) {
-        mutableStateOf(AdhkarAudioCatalog.primaryTrackForCategory(selectedCategory).id)
-    }
-    val activeTrack = remember(selectedTrackId, categoryTracks) {
-        categoryTracks.firstOrNull { it.id == selectedTrackId } ?: categoryTracks.first()
-    }
+    val activeCategory = openedCategory
+    if (activeCategory != null) {
+        BackHandler {
+            runCatching { ttsInstance?.stop() }
+            openedCategory = null
+        }
 
-    val isActiveTrackPlaying = playingTrackId == activeTrack.id
-    val isActiveDownloaded = downloadedIds.contains(activeTrack.id)
-    val isActiveDownloading = downloadingTrackId == activeTrack.id
-    val currentlyPlayingRadio = remember(playingTrackId) {
-        AdhkarAudioCatalog.liveRadios.firstOrNull { it.id == playingTrackId }
+        FocusedAdhkarReaderView(
+            category = activeCategory,
+            counts = counts,
+            playingTrackId = playingTrackId,
+            isBuffering = isBuffering,
+            downloadingTrackId = downloadingTrackId,
+            downloadedIds = downloadedIds,
+            audioError = audioError,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            ttsReady = ttsReady,
+            onSpeakSingle = { id, text ->
+                AdhkarAudioManager.stop()
+                ttsInstance?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "single_$id")
+            },
+            onPlayToggleTrack = { tr ->
+                runCatching { ttsInstance?.stop() }
+                AdhkarAudioManager.playOrToggle(context, tr)
+            },
+            onDownloadTrack = { tr ->
+                scope.launch { AdhkarAudioManager.downloadTrack(context, tr) }
+            },
+            onSeekTrack = { pos ->
+                positionMs = pos
+                AdhkarAudioManager.seekTo(pos)
+            },
+            onStopAudio = { AdhkarAudioManager.stop() },
+            onBack = {
+                runCatching { ttsInstance?.stop() }
+                openedCategory = null
+            }
+        )
+        return
     }
 
     Column(
@@ -186,437 +238,626 @@ fun AdhkarAndTasbihScreen(
             .background(MaterialTheme.colorScheme.background),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Quick link to automatic Adhan & scheduled Adhkar reminders
-        Surface(
-            onClick = onOpenPrayerAndAdhan,
-            shape = RoundedCornerShape(16.dp),
-            color = Sapphire900,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 860.dp)
-                .padding(horizontal = 16.dp)
-                .testTag("adhkar_open_prayer_banner")
-        ) {
-            Row(
+        // Serene Luxury Emerald Header
+        Surface(color = Sapphire900, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
+            Box(
                 modifier = Modifier
-                    .background(Brush.horizontalGradient(listOf(Sapphire900, Sapphire800)))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Sapphire900, Sapphire800)))
             ) {
-                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = Amber500, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "الأذان والتذكير التلقائي بالأذكار",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "تشغيل صوتي تلقائي لأذكار الصباح والمساء والمؤذن المختار",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Surface(shape = RoundedCornerShape(50), color = Amber500) {
-                    Text(
-                        "ضبط",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Sapphire900,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = 16.dp)
-                .testTag("adhkar_segmented_row")
-        ) {
-            SegmentedButton(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) }
-            ) {
-                Text("الأذكار والأدعية")
-            }
-            SegmentedButton(
-                selected = selectedTab == 1,
-                onClick = {
-                    runCatching { ttsInstance?.stop() }
-                    selectedTab = 1
-                },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp)) }
-            ) {
-                Text("السبحة الإلكترونية")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (selectedTab == 0) {
-            val haptics = LocalHapticFeedback.current
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().widthIn(max = 860.dp),
-                contentPadding = PaddingValues(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // 1. Category Chips
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                IslamicGeometricOverlay(color = Amber500, alpha = 0.08f, modifier = Modifier.matchParentSize())
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 860.dp)
+                        .align(Alignment.Center)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(AdhkarData.categories) { cat ->
-                            val sel = selectedCategory == cat
-                            FilterChip(
-                                selected = sel,
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "حصن المسلم والأذكار",
+                                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = AmiriFontFamily),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "أذكار مأثورة بالصوت الحقيقي • إذاعات مباشرة • سبحة",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.78f)
+                            )
+                        }
+                        Surface(
+                            onClick = onOpenPrayerAndAdhan,
+                            shape = RoundedCornerShape(12.dp),
+                            color = Amber500.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, Amber500.copy(alpha = 0.5f)),
+                            modifier = Modifier.testTag("adhkar_open_prayer_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.NotificationsActive, contentDescription = "ضبط التذكير", tint = Amber500, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("التذكير", style = MaterialTheme.typography.labelSmall, color = Amber500, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    // Clean 3-tab Pill Bar
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White.copy(alpha = 0.08f),
+                        modifier = Modifier.fillMaxWidth().testTag("adhkar_segmented_row")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AdhkarTabPill(
+                                label = "الأذكار",
+                                icon = Icons.Rounded.Spa,
+                                selected = selectedTab == 0,
+                                onClick = { selectedTab = 0 },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AdhkarTabPill(
+                                label = "الإذاعات",
+                                icon = Icons.Rounded.Radio,
+                                selected = selectedTab == 1,
+                                onClick = { selectedTab = 1 },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AdhkarTabPill(
+                                label = "السبحة",
+                                icon = Icons.Rounded.AutoAwesome,
+                                selected = selectedTab == 2,
                                 onClick = {
-                                    selectedCategory = cat
                                     runCatching { ttsInstance?.stop() }
+                                    selectedTab = 2
                                 },
-                                label = { Text(cat, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Sapphire800,
-                                    selectedLabelColor = Amber500
-                                )
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
+            }
+        }
 
-                // 2. Real Sheikh Adhkar Audio Player Card (MP3 + Offline Cache + Seekbar)
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = Sapphire900,
-                        border = BorderStroke(1.dp, Amber500.copy(alpha = 0.45f)),
-                        shadowElevation = 6.dp,
+        AnimatedContent(targetState = selectedTab, label = "adhkar_tab", modifier = Modifier.weight(1f)) { tab ->
+            when (tab) {
+                0 -> {
+                    // Clean 2-Column Hisn al-Muslim Category Grid with Completion Rings
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 156.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .testTag("adhkar_sheikh_audio_card")
+                            .fillMaxSize()
+                            .widthIn(max = 860.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(Color(0xFF062C22), Sapphire900, Color(0xFF0D4434))
-                                    )
-                                )
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    onClick = {
-                                        runCatching { ttsInstance?.stop() }
-                                        AdhkarAudioManager.playOrToggle(context, activeTrack)
-                                    },
-                                    shape = CircleShape,
-                                    color = Amber500,
-                                    modifier = Modifier.size(48.dp).testTag("adhkar_audio_play_button")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        when {
-                                            isActiveTrackPlaying && isBuffering -> CircularProgressIndicator(
-                                                modifier = Modifier.size(22.dp),
-                                                strokeWidth = 2.5.dp,
-                                                color = Sapphire900
-                                            )
-                                            isActiveTrackPlaying -> Icon(
-                                                Icons.Rounded.Pause,
-                                                contentDescription = "إيقاف مؤقت",
-                                                tint = Sapphire900,
-                                                modifier = Modifier.size(26.dp)
-                                            )
-                                            else -> Icon(
-                                                Icons.Rounded.PlayArrow,
-                                                contentDescription = "تشغيل الأذكار بصوت حقيقي",
-                                                tint = Sapphire900,
-                                                modifier = Modifier.size(28.dp)
-                                            )
-                                        }
-                                    }
-                                }
+                        items(AdhkarData.categories, key = { it }) { cat ->
+                            val itemsInCat = remember(cat) { AdhkarData.all.filter { it.category == cat } }
+                            val completedCount = itemsInCat.count { (counts[it.id] ?: 0) >= it.targetCount }
+                            val progress = if (itemsInCat.isEmpty()) 0f else completedCount.toFloat() / itemsInCat.size.toFloat()
+                            val isMorningOrEvening = cat.contains("صباح") || cat.contains("مساء")
 
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.GraphicEq,
-                                            contentDescription = null,
-                                            tint = Amber500,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = if (isActiveDownloaded) "جاهز بدون إنترنت" else "صوت حقيقي — حصن المسلم",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isActiveDownloaded) Color(0xFF86EFAC) else Amber500,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Text(
-                                        text = activeTrack.titleAr,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = activeTrack.reciterAr,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.72f),
-                                        maxLines = 1
-                                    )
-                                }
-
-                                // One-tap Offline Download button
-                                IconButton(
-                                    onClick = {
-                                        if (!isActiveDownloading && !isActiveDownloaded) {
-                                            scope.launch {
-                                                AdhkarAudioManager.downloadTrack(context, activeTrack)
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("adhkar_audio_download_button")
-                                ) {
+                            Surface(
+                                onClick = { openedCategory = cat },
+                                shape = RoundedCornerShape(22.dp),
+                                color = if (isMorningOrEvening) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
                                     when {
-                                        isActiveDownloading -> CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Amber500
-                                        )
-                                        isActiveDownloaded -> Icon(
-                                            Icons.Rounded.CloudDone,
-                                            contentDescription = "تم التنزيل للاستماع بدون إنترنت",
-                                            tint = Color(0xFF86EFAC)
-                                        )
-                                        else -> Icon(
-                                            Icons.Rounded.CloudDownload,
-                                            contentDescription = "تنزيل المقطع بدون إنترنت",
-                                            tint = Amber500
-                                        )
+                                        progress >= 1f -> SuccessGreen.copy(alpha = 0.6f)
+                                        isMorningOrEvening -> Amber600.copy(alpha = 0.55f)
+                                        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
                                     }
-                                }
-
-                                if (playingTrackId != null) {
-                                    IconButton(onClick = { AdhkarAudioManager.stop() }) {
-                                        Icon(Icons.Rounded.Stop, contentDescription = "إيقاف الصوت", tint = Color(0xFFFCA5A5))
-                                    }
-                                }
-                            }
-
-                            // Multiple tracks in this category
-                            if (categoryTracks.size > 1) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(categoryTracks, key = { it.id }) { tr ->
-                                        val isSel = tr.id == activeTrack.id
-                                        Surface(
-                                            onClick = {
-                                                selectedTrackId = tr.id
-                                                AdhkarAudioManager.playTrack(context, tr)
-                                            },
-                                            shape = RoundedCornerShape(50),
-                                            color = if (isSel) Amber500 else Color.White.copy(alpha = 0.12f),
-                                            modifier = Modifier.height(48.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
-                                                Text(
-                                                    text = tr.titleAr,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                                    color = if (isSel) Sapphire900 else Color.White,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Seekbar while playing this MP3 track
-                            if (isActiveTrackPlaying && durationMs > 0) {
-                                Column {
-                                    Slider(
-                                        value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
-                                        onValueChange = { pos ->
-                                            positionMs = pos.toInt()
-                                            AdhkarAudioManager.seekTo(pos.toInt())
-                                        },
-                                        valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = Amber500,
-                                            activeTrackColor = Amber500,
-                                            inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-                                        ),
-                                        modifier = Modifier.height(26.dp)
-                                    )
+                                ),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(formatAudioMs(positionMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
-                                        Text(formatAudioMs(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
-                                    }
-                                }
-                            }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    if (isMorningOrEvening) Amber500.copy(alpha = 0.18f)
+                                                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = categoryIcon(cat),
+                                                contentDescription = null,
+                                                tint = if (isMorningOrEvening) Amber600 else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
 
-                            if (!audioError.isNullOrBlank()) {
-                                Text(
-                                    text = audioError.orEmpty(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFFCA5A5)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 3. Live 24/7 Sheikh Radios Strip (أذكار الصباح/المساء، الرقية، التفسير، السيرة)
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.Radio, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
-                                Text("إذاعات الأذكار والرقية المباشرة 24/7", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Sapphire900)
-                            }
-                            if (currentlyPlayingRadio != null) {
-                                Text("يعمل الآن", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(AdhkarAudioCatalog.liveRadios, key = { it.id }) { radio ->
-                                val isLivePlaying = playingTrackId == radio.id
-                                LiveRadioChip(
-                                    track = radio,
-                                    isPlaying = isLivePlaying,
-                                    isBuffering = isLivePlaying && isBuffering,
-                                    onClick = { AdhkarAudioManager.playOrToggle(context, radio) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 4. Individual Adhkar Cards
-                items(categoryItems, key = { it.id }) { item ->
-                    val current = counts[item.id] ?: 0
-                    val done = current >= item.targetCount
-                    val progress = (current.toFloat() / item.targetCount.toFloat()).coerceIn(0f, 1f)
-
-                    Surface(
-                        onClick = {
-                            if (!done) {
-                                counts[item.id] = current + 1
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (done) SuccessGreen.copy(alpha = 0.09f) else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            if (done) SuccessGreen.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-                        ),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = item.text,
-                                fontSize = 18.sp,
-                                lineHeight = 32.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (item.virtue.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = item.virtue,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Teal600
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                color = if (done) SuccessGreen else Amber600,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50))
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (done) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("تم بحمد الله", style = MaterialTheme.typography.labelLarge, color = SuccessGreen, fontWeight = FontWeight.Bold)
-                                    } else {
-                                        Text("اضغط للعد: $current / ${item.targetCount}", style = MaterialTheme.typography.labelLarge, color = Sapphire800, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = {
-                                            AdhkarAudioManager.stop()
-                                            ttsInstance?.speak(item.text, TextToSpeech.QUEUE_FLUSH, null, "single_${item.id}")
-                                        },
-                                        enabled = ttsReady
-                                    ) {
-                                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = "نطق هذا الذكر فقط", tint = Teal600, modifier = Modifier.size(18.dp))
-                                    }
-                                    if (current > 0) {
-                                        IconButton(onClick = { counts[item.id] = 0 }) {
-                                            Icon(Icons.Rounded.Refresh, contentDescription = "تصفير", modifier = Modifier.size(18.dp))
+                                        // Subtle completion ring
+                                        Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                                drawArc(
+                                                    color = Color.Gray.copy(alpha = 0.2f),
+                                                    startAngle = -90f,
+                                                    sweepAngle = 360f,
+                                                    useCenter = false,
+                                                    style = Stroke(width = 5f, cap = StrokeCap.Round)
+                                                )
+                                                if (progress > 0f) {
+                                                    drawArc(
+                                                        color = if (progress >= 1f) SuccessGreen else Amber600,
+                                                        startAngle = -90f,
+                                                        sweepAngle = 360f * progress,
+                                                        useCenter = false,
+                                                        style = Stroke(width = 5f, cap = StrokeCap.Round)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "$completedCount/${itemsInCat.size}",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (progress >= 1f) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
+
+                                    Spacer(modifier = Modifier.height(14.dp))
+
+                                    Text(
+                                        text = cat,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = if (progress >= 1f) "مكتمل بحمد الله" else "${itemsInCat.size} ذكراً • صوت حقيقي",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (progress >= 1f) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
                     }
                 }
+
+                1 -> {
+                    // Dedicated Calm Live 24/7 Islamic Radios Tab
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize().widthIn(max = 820.dp)
+                    ) {
+                        item {
+                            Text(
+                                text = "إذاعات إسلامية مباشرة 24 ساعة",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "بث صوتي متواصل للأذكار والرقية الشرعية والتفسير والسيرة النبوية.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        items(AdhkarAudioCatalog.liveRadios, key = { it.id }) { radio ->
+                            val isPlayingThis = playingTrackId == radio.id
+                            LiveRadioCard(
+                                track = radio,
+                                isPlaying = isPlayingThis,
+                                isBuffering = isPlayingThis && isBuffering,
+                                onClick = { AdhkarAudioManager.playOrToggle(context, radio) }
+                            )
+                        }
+                    }
+                }
+
+                else -> TasbihCounterView()
             }
-        } else {
-            TasbihCounterView()
         }
     }
 }
 
 @Composable
-private fun LiveRadioChip(
+private fun AdhkarTabPill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) Amber500 else Color.Transparent,
+        modifier = modifier.height(48.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) Sapphire900 else Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) Sapphire900 else Color.White,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusedAdhkarReaderView(
+    category: String,
+    counts: MutableMap<String, Int>,
+    playingTrackId: String?,
+    isBuffering: Boolean,
+    downloadingTrackId: String?,
+    downloadedIds: Set<String>,
+    audioError: String?,
+    positionMs: Int,
+    durationMs: Int,
+    ttsReady: Boolean,
+    onSpeakSingle: (String, String) -> Unit,
+    onPlayToggleTrack: (AdhkarAudioTrack) -> Unit,
+    onDownloadTrack: (AdhkarAudioTrack) -> Unit,
+    onSeekTrack: (Int) -> Unit,
+    onStopAudio: () -> Unit,
+    onBack: () -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    val categoryItems = remember(category) { AdhkarData.all.filter { it.category == category } }
+    val categoryTracks = remember(category) { AdhkarAudioCatalog.tracksForCategory(category) }
+    var selectedTrackId by remember(category) {
+        mutableStateOf(AdhkarAudioCatalog.primaryTrackForCategory(category).id)
+    }
+    val activeTrack = remember(selectedTrackId, categoryTracks) {
+        categoryTracks.firstOrNull { it.id == selectedTrackId } ?: categoryTracks.first()
+    }
+    val isActivePlaying = playingTrackId == activeTrack.id
+    val isActiveDownloaded = downloadedIds.contains(activeTrack.id)
+    val isActiveDownloading = downloadingTrackId == activeTrack.id
+    val doneCount = categoryItems.count { (counts[it.id] ?: 0) >= it.targetCount }
+    val totalProgress by animateFloatAsState(
+        targetValue = if (categoryItems.isEmpty()) 0f else doneCount.toFloat() / categoryItems.size.toFloat(),
+        animationSpec = spring(),
+        label = "cat_progress"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Minimal Focused Header
+        Surface(color = Sapphire900, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .background(Brush.linearGradient(listOf(Sapphire900, Sapphire800)))
+                    .padding(bottom = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("adhkar_reader_back_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع للأقسام", tint = Color.White)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = category,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Amber500
+                        )
+                        Text(
+                            text = "تم إنجاز $doneCount من ${categoryItems.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f)
+                        )
+                    }
+                    if (doneCount > 0 || categoryItems.any { (counts[it.id] ?: 0) > 0 }) {
+                        IconButton(onClick = { categoryItems.forEach { counts[it.id] = 0 } }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "إعادة العد", tint = Color.White.copy(alpha = 0.85f))
+                        }
+                    }
+                }
+                LinearProgressIndicator(
+                    progress = { totalProgress.coerceIn(0f, 1f) },
+                    color = Amber500,
+                    trackColor = Color.White.copy(alpha = 0.16f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                )
+            }
+        }
+
+        // Calm Reader List
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .widthIn(max = 820.dp)
+                .align(Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (categoryTracks.size > 1) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(categoryTracks, key = { it.id }) { tr ->
+                            val isSel = tr.id == activeTrack.id
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    selectedTrackId = tr.id
+                                    onPlayToggleTrack(tr)
+                                },
+                                label = { Text(tr.titleAr, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(categoryItems, key = { it.id }) { item ->
+                val current = counts[item.id] ?: 0
+                val done = current >= item.targetCount
+                val itemProgress = (current.toFloat() / item.targetCount.toFloat()).coerceIn(0f, 1f)
+
+                Surface(
+                    onClick = {
+                        if (!done) {
+                            counts[item.id] = current + 1
+                            haptics.performHapticFeedback(
+                                if (current + 1 >= item.targetCount) HapticFeedbackType.LongPress
+                                else HapticFeedbackType.TextHandleMove
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (done) SuccessGreen.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        width = if (done) 1.5.dp else 1.dp,
+                        color = if (done) SuccessGreen.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                    ),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = item.text,
+                            fontFamily = AmiriFontFamily,
+                            fontSize = 22.sp,
+                            lineHeight = 40.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (item.virtue.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = item.virtue,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Tactile progress badge
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (done) SuccessGreen.copy(alpha = 0.16f) else Sapphire900,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (done) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(18.dp))
+                                        Text("تم بحمد الله", style = MaterialTheme.typography.labelLarge, color = SuccessGreen, fontWeight = FontWeight.Bold)
+                                    } else {
+                                        Text(
+                                            text = "$current / ${item.targetCount}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = Amber500,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "• اضغط للعد",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { onSpeakSingle(item.id, item.text) },
+                                    enabled = ttsReady
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.RecordVoiceOver,
+                                        contentDescription = "نطق الذكر",
+                                        tint = Teal600,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                if (current > 0) {
+                                    IconButton(onClick = { counts[item.id] = 0 }) {
+                                        Icon(
+                                            Icons.Rounded.Refresh,
+                                            contentDescription = "تصفير",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        LinearProgressIndicator(
+                            progress = { itemProgress },
+                            color = if (done) SuccessGreen else Amber600,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(50))
+                        )
+                    }
+                }
+            }
+        }
+
+        // Sleek Docked Sheikh MP3 Mini-Player Bar
+        Surface(
+            color = Sapphire900,
+            shadowElevation = 10.dp,
+            modifier = Modifier.fillMaxWidth().testTag("adhkar_sheikh_audio_card")
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                AnimatedVisibility(visible = isActivePlaying && durationMs > 0) {
+                    Column {
+                        Slider(
+                            value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                            onValueChange = { onSeekTrack(it.toInt()) },
+                            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Amber500,
+                                activeTrackColor = Amber500,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier.height(22.dp)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(formatAudioMs(positionMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                            Text(formatAudioMs(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = { onPlayToggleTrack(activeTrack) },
+                        shape = CircleShape,
+                        color = Amber500,
+                        modifier = Modifier.size(48.dp).testTag("adhkar_audio_play_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            when {
+                                isActivePlaying && isBuffering -> CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Sapphire900
+                                )
+                                isActivePlaying -> Icon(Icons.Rounded.Pause, contentDescription = "إيقاف مؤقت", tint = Sapphire900, modifier = Modifier.size(26.dp))
+                                else -> Icon(Icons.Rounded.PlayArrow, contentDescription = "تشغيل بصوت الشيخ", tint = Sapphire900, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeTrack.titleAr,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isActiveDownloaded) "${activeTrack.reciterAr} • أوفلاين" else "${activeTrack.reciterAr} • صوت حقيقي",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isActiveDownloaded) Color(0xFF86EFAC) else Amber500,
+                            maxLines = 1
+                        )
+                    }
+                    IconButton(
+                        onClick = { if (!isActiveDownloading && !isActiveDownloaded) onDownloadTrack(activeTrack) },
+                        modifier = Modifier.testTag("adhkar_audio_download_button")
+                    ) {
+                        when {
+                            isActiveDownloading -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Amber500)
+                            isActiveDownloaded -> Icon(Icons.Rounded.CloudDone, contentDescription = "محفوظ", tint = Color(0xFF86EFAC))
+                            else -> Icon(Icons.Rounded.CloudDownload, contentDescription = "تنزيل", tint = Amber500)
+                        }
+                    }
+                    if (playingTrackId != null) {
+                        IconButton(onClick = onStopAudio) {
+                            Icon(Icons.Rounded.Stop, contentDescription = "إيقاف", tint = Color(0xFFFCA5A5))
+                        }
+                    }
+                }
+                if (!audioError.isNullOrBlank()) {
+                    Text(audioError, style = MaterialTheme.typography.labelSmall, color = Color(0xFFFCA5A5))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveRadioCard(
     track: AdhkarAudioTrack,
     isPlaying: Boolean,
     isBuffering: Boolean,
@@ -624,45 +865,48 @@ private fun LiveRadioChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = if (isPlaying) Sapphire900 else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             1.dp,
-            if (isPlaying) Amber500 else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+            if (isPlaying) Amber500 else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
         ),
-        modifier = Modifier.widthIn(min = 160.dp)
+        shadowElevation = if (isPlaying) 4.dp else 1.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(if (isPlaying) Color(0xFFDC2626) else Color(0xFFDC2626).copy(alpha = 0.12f)),
+                    .background(if (isPlaying) CrimsonLive else CrimsonLive.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 when {
-                    isBuffering -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                    isPlaying -> Icon(Icons.Rounded.Pause, contentDescription = "إيقاف", tint = Color.White, modifier = Modifier.size(18.dp))
-                    else -> Icon(Icons.Rounded.PlayArrow, contentDescription = "تشغيل البث", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
+                    isBuffering -> CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
+                    isPlaying -> Icon(Icons.Rounded.Pause, contentDescription = "إيقاف البث", tint = Color.White)
+                    else -> Icon(Icons.Rounded.PlayArrow, contentDescription = "تشغيل البث", tint = CrimsonLive, modifier = Modifier.size(26.dp))
                 }
             }
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.titleAr,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (isPlaying) Color.White else Sapphire900,
-                    maxLines = 1
+                    color = if (isPlaying) Color.White else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (isPlaying) "بث مباشر يعمل الآن" else "بث مباشر 24/7",
+                    text = if (isPlaying) "بث مباشر يعمل الآن • 24/7" else track.reciterAr,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isPlaying) Amber500 else Teal600
+                    color = if (isPlaying) Amber500 else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (isPlaying) {
+                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Amber500)
             }
         }
     }
@@ -677,19 +921,23 @@ private fun TasbihCounterView() {
     var rounds by remember { mutableIntStateOf(0) }
 
     val phrase = AdhkarData.tasbihPhrases[selectedPhraseIndex]
-    val progress = (countInRound.toFloat() / phrase.target.toFloat()).coerceIn(0f, 1f)
+    val progress by animateFloatAsState(
+        targetValue = (countInRound.toFloat() / phrase.target.toFloat()).coerceIn(0f, 1f),
+        animationSpec = spring(),
+        label = "tasbih_ring"
+    )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .widthIn(max = 600.dp)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
             items(AdhkarData.tasbihPhrases.indices.toList()) { idx ->
                 val p = AdhkarData.tasbihPhrases[idx]
@@ -712,25 +960,30 @@ private fun TasbihCounterView() {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = phrase.phrase,
-                style = MaterialTheme.typography.headlineSmall,
+                fontFamily = AmiriFontFamily,
+                fontSize = 28.sp,
+                lineHeight = 42.sp,
                 fontWeight = FontWeight.Bold,
-                color = Sapphire800,
+                color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = phrase.reward,
                 style = MaterialTheme.typography.bodySmall,
-                color = Teal600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
 
         Surface(
             onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                val finishing = countInRound + 1 >= phrase.target
+                haptics.performHapticFeedback(
+                    if (finishing) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                )
                 totalCount++
-                if (countInRound + 1 >= phrase.target) {
+                if (finishing) {
                     countInRound = 0
                     rounds++
                 } else {
@@ -739,8 +992,8 @@ private fun TasbihCounterView() {
             },
             shape = CircleShape,
             color = Sapphire900,
-            shadowElevation = 10.dp,
-            modifier = Modifier.size(230.dp).testTag("tasbih_tap_button")
+            shadowElevation = 12.dp,
+            modifier = Modifier.size(238.dp).testTag("tasbih_tap_button")
         ) {
             Box(
                 modifier = Modifier
@@ -767,14 +1020,15 @@ private fun TasbihCounterView() {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "$countInRound",
-                        fontSize = 52.sp,
+                        fontSize = 56.sp,
+                        fontFamily = AmiriFontFamily,
                         fontWeight = FontWeight.Bold,
                         color = Amber500
                     )
                     Text(
                         text = "من ${phrase.target}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.78f)
+                        color = Color.White.copy(alpha = 0.8f)
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Icon(Icons.Rounded.TouchApp, contentDescription = "اضغط للتسبيح", tint = Teal500, modifier = Modifier.size(20.dp))
@@ -783,13 +1037,13 @@ private fun TasbihCounterView() {
         }
 
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -798,7 +1052,7 @@ private fun TasbihCounterView() {
                     Text("الدورات المكتملة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$totalCount", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Sapphire800)
+                    Text("$totalCount", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Text("إجمالي التسبيحات", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(

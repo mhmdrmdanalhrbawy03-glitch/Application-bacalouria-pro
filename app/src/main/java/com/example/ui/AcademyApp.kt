@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -127,7 +128,9 @@ import com.example.data.BuiltInQuranContent
 import com.example.data.LiveQuranMediaService
 import com.example.ui.components.UpdateCenterSheet
 import com.example.ui.screens.PrayerAndAdhanScreen
+import com.example.ui.screens.QiblaCompassScreen
 import com.example.ui.theme.Amber500
+import com.example.ui.theme.Amber600
 import com.example.ui.theme.Sapphire900
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -414,7 +417,9 @@ private fun AcademyMainContent(
     val destinations = if (isStaff) staffDestinations else studentDestinations
     var currentTab by remember { mutableIntStateOf(0) }
     var previousTabBeforeAi by remember { mutableIntStateOf(0) }
+    var previousTabBeforeQibla by remember { mutableIntStateOf(0) }
     var coursesInitialSubTab by remember { mutableIntStateOf(0) }
+    var initialQuranSurah by remember { mutableStateOf<Int?>(null) }
 
     // If a user is demoted from Admin to Student live, immediately exit the Control Panel
     LaunchedEffect(isStaff) {
@@ -505,7 +510,8 @@ private fun AcademyMainContent(
                     if (!useRail) {
                         NavigationBar(
                             windowInsets = WindowInsets.navigationBars,
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 4.dp
                         ) {
                             destinations.forEach { dest ->
                                 val selected = currentTab == dest.index
@@ -521,7 +527,14 @@ private fun AcademyMainContent(
                                             contentDescription = dest.label
                                         )
                                     },
-                                    label = { Text(dest.label, maxLines = 1) }
+                                    label = { Text(dest.label, maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = Amber500,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = Sapphire900,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                             }
                         }
@@ -594,9 +607,22 @@ private fun AcademyMainContent(
                                         if (currentTab != 5) previousTabBeforeAi = currentTab
                                         currentTab = 5
                                     },
+                                    onAskAiAboutAyah = { surahName, ayahNumber, ayahText ->
+                                        if (currentTab != 5) previousTabBeforeAi = currentTab
+                                        currentTab = 5
+                                        aiViewModel.askAboutAyah(surahName, ayahNumber, ayahText)
+                                    },
                                     onOpenQuran = { currentTab = 6 },
+                                    onOpenQuranSurah = { surahNum ->
+                                        initialQuranSurah = surahNum
+                                        currentTab = 6
+                                    },
                                     onOpenAdhkar = { currentTab = 7 },
                                     onOpenPrayerAndAdhan = { currentTab = 8 },
+                                    onOpenQibla = {
+                                        previousTabBeforeQibla = currentTab
+                                        currentTab = 9
+                                    },
                                     onOpenLessons = {
                                         coursesInitialSubTab = 3
                                         currentTab = 1
@@ -741,10 +767,11 @@ private fun AcademyMainContent(
                                     statusMessage = aiStatusMessage,
                                     isStaff = isStaff,
                                     academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن",
-                                    showBackButton = isStaff,
+                                    showBackButton = true,
                                     onBack = { currentTab = previousTabBeforeAi.takeIf { it != 5 } ?: 0 },
                                     onSelectMode = { aiViewModel.selectMode(it) },
                                     onSendMessage = { prompt, bmp -> aiViewModel.sendMessage(prompt, bmp) },
+                                    onRetryMessage = { failed -> aiViewModel.retryMessage(failed) },
                                     onStopGeneration = { aiViewModel.stopGeneration() },
                                     onClearConversation = { aiViewModel.clearConversation() },
                                     onCopyFeedback = { msg ->
@@ -753,6 +780,13 @@ private fun AcademyMainContent(
                                 )
 
                                 6 -> QuranMushafScreen(
+                                    initialSurahNumber = initialQuranSurah,
+                                    onConsumeInitialSurah = { initialQuranSurah = null },
+                                    onAskAiAboutAyah = { surahName, ayahNumber, ayahText ->
+                                        if (currentTab != 5) previousTabBeforeAi = currentTab
+                                        currentTab = 5
+                                        aiViewModel.askAboutAyah(surahName, ayahNumber, ayahText)
+                                    },
                                     onFeedback = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     }
@@ -763,9 +797,18 @@ private fun AcademyMainContent(
                                 )
 
                                 8 -> PrayerAndAdhanScreen(
+                                    onOpenQibla = {
+                                        previousTabBeforeQibla = 8
+                                        currentTab = 9
+                                    },
                                     onFeedback = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     }
+                                )
+
+                                9 -> QiblaCompassScreen(
+                                    onBack = { currentTab = previousTabBeforeQibla.takeIf { it != 9 } ?: 0 },
+                                    onOpenCityPicker = { currentTab = 8 }
                                 )
                             }
                         }

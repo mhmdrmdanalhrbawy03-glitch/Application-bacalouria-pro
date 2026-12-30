@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
@@ -37,10 +39,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.TextDecrease
 import androidx.compose.material.icons.rounded.TextIncrease
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -99,8 +103,10 @@ import com.example.data.QuranRepository
 import com.example.data.QuranSurahContent
 import com.example.data.QuranSurahSummary
 import com.example.data.QuranTafsirEdition
+import com.example.ui.components.IslamicGeometricOverlay
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
+import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.Sapphire700
 import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
@@ -114,6 +120,7 @@ import kotlinx.coroutines.launch
 fun QuranMushafScreen(
     initialSurahNumber: Int? = null,
     onConsumeInitialSurah: () -> Unit = {},
+    onAskAiAboutAyah: (surahName: String, ayahNumber: Int, ayahText: String) -> Unit = { _, _, _ -> },
     onFeedback: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -133,7 +140,8 @@ fun QuranMushafScreen(
     var tafsirEdition by remember { mutableStateOf(QuranRepository.getTafsirEdition(context)) }
     var showReciterSheet by remember { mutableStateOf(false) }
     var showDownloadsSheet by remember { mutableStateOf(false) }
-    var showTafsirInline by remember { mutableStateOf(false) }
+    var showTafsirInline by remember { mutableStateOf(QuranRepository.getShowTafsirInline(context)) }
+    var playingGlobalAyah by remember { mutableIntStateOf(0) }
 
     // Offline download state tracking
     val activeDownloadPercents = remember { mutableStateMapOf<String, Int>() }
@@ -225,16 +233,50 @@ fun QuranMushafScreen(
     val playFullSurah: (QuranSurahSummary, QuranReciter) -> Unit = { summary, reciter ->
         val isLocal = QuranOfflineManager.isAudioDownloaded(context, reciter, summary.number)
         val playableUri = QuranOfflineManager.playableAudioUri(context, reciter, summary.number)
-        if (playingSurahNumber == summary.number && exoPlayer.mediaItemCount > 0 && selectedReciter.id == reciter.id) {
+        if (playingGlobalAyah == 0 && playingSurahNumber == summary.number && exoPlayer.mediaItemCount > 0 && selectedReciter.id == reciter.id) {
             if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
         } else {
             selectedReciter = reciter
             QuranRepository.saveReciterId(context, reciter.id)
+            playingGlobalAyah = 0
             playingSurahNumber = summary.number
             playingFromOffline = isLocal
             exoPlayer.setMediaItem(MediaItem.fromUri(playableUri))
             exoPlayer.prepare()
             exoPlayer.play()
+        }
+    }
+
+    val playSingleAyah: (QuranAyah, QuranReciter) -> Unit = { ayah, reciter ->
+        if (playingGlobalAyah == ayah.globalNumber && exoPlayer.isPlaying) {
+            exoPlayer.pause()
+        } else {
+            val ayahUrl = QuranReciters.singleAyahAudioUrl(reciter, ayah.globalNumber)
+            playingGlobalAyah = ayah.globalNumber
+            playingFromOffline = false
+            exoPlayer.setMediaItem(MediaItem.fromUri(ayahUrl))
+            exoPlayer.prepare()
+            exoPlayer.play()
+        }
+    }
+
+    val shareAyah: (QuranSurahSummary, QuranAyah) -> Unit = { summary, ayah ->
+        val shownTafsir = ayah.tafsirFor(tafsirEdition)
+        val shareText = buildString {
+            appendLine("﴿ ${ayah.textUthmani} ﴾")
+            appendLine("[${summary.nameAr} : ${ayah.numberInSurah}]")
+            if (shownTafsir.isNotBlank()) {
+                appendLine()
+                appendLine("${tafsirEdition.labelAr}: $shownTafsir")
+            }
+            append("\n— تطبيق نور القرآن")
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(intent, "مشاركة الآية الكريمة"))
         }
     }
 
@@ -369,6 +411,7 @@ fun QuranMushafScreen(
                                 QuranRepository.saveTafsirEdition(context, tafsirEdition)
                                 showTafsirInline = true
                             }
+                            QuranRepository.saveShowTafsirInline(context, showTafsirInline)
                         },
                         label = { Text("التفسير الميسر") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp)) },
@@ -390,6 +433,7 @@ fun QuranMushafScreen(
                                 QuranRepository.saveTafsirEdition(context, tafsirEdition)
                                 showTafsirInline = true
                             }
+                            QuranRepository.saveShowTafsirInline(context, showTafsirInline)
                         },
                         label = { Text("تفسير الجلالين") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp)) },
@@ -460,19 +504,26 @@ fun QuranMushafScreen(
                             if (activeSurah.number != 9 && activeSurah.number != 1) {
                                 item {
                                     Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = Sapphire800.copy(alpha = 0.06f),
-                                        border = BorderStroke(1.dp, Amber600.copy(alpha = 0.45f)),
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, Amber600.copy(alpha = 0.55f)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(
-                                            text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                                            fontSize = (fontSizeSp + 2).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Sapphire800,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.padding(vertical = 16.dp, horizontal = 12.dp)
-                                        )
+                                        Box(modifier = Modifier.fillMaxWidth()) {
+                                            IslamicGeometricOverlay(color = Amber600, alpha = 0.06f, modifier = Modifier.matchParentSize())
+                                            Text(
+                                                text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                                                fontFamily = AmiriFontFamily,
+                                                fontSize = (fontSizeSp + 4).sp,
+                                                lineHeight = ((fontSizeSp + 4) * 1.9).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 18.dp, horizontal = 14.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -480,15 +531,23 @@ fun QuranMushafScreen(
                             items(content.ayahs, key = { it.globalNumber }) { ayah ->
                                 val isBookmarked = bookmark?.surahNumber == activeSurah.number &&
                                     bookmark?.ayahNumber == ayah.numberInSurah
+                                val isPlayingThisAyah = isPlaying && playingGlobalAyah == ayah.globalNumber
                                 val shownTafsir = ayah.tafsirFor(tafsirEdition)
                                 Surface(
                                     onClick = { inspectedAyah = ayah },
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = if (isBookmarked) Amber500.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = when {
+                                        isPlayingThisAyah -> Teal600.copy(alpha = 0.1f)
+                                        isBookmarked -> Amber500.copy(alpha = 0.14f)
+                                        else -> MaterialTheme.colorScheme.surface
+                                    },
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isBookmarked) Amber600.copy(alpha = 0.7f)
-                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                                        when {
+                                            isPlayingThisAyah -> Teal600
+                                            isBookmarked -> Amber600.copy(alpha = 0.75f)
+                                            else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                                        }
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -498,26 +557,50 @@ fun QuranMushafScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Surface(shape = CircleShape, color = Sapphire800.copy(alpha = 0.1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                                    Text(
+                                                        text = "${ayah.numberInSurah}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    )
+                                                }
                                                 Text(
-                                                    text = "${ayah.numberInSurah}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Sapphire800,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    text = "جزء ${ayah.juz} • ص ${ayah.page}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            Text(
-                                                text = "جزء ${ayah.juz} • صفحة ${ayah.page}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(onClick = { playSingleAyah(ayah, selectedReciter) }) {
+                                                    Icon(
+                                                        imageVector = if (isPlayingThisAyah) Icons.Rounded.Pause else Icons.Rounded.VolumeUp,
+                                                        contentDescription = "استماع للآية",
+                                                        tint = if (isPlayingThisAyah) Amber600 else Teal600,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                IconButton(onClick = { shareAyah(activeSurah, ayah) }) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Share,
+                                                        contentDescription = "مشاركة الآية",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
                                         }
-                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = ayah.textUthmani,
+                                            fontFamily = AmiriFontFamily,
                                             fontSize = fontSizeSp.sp,
-                                            lineHeight = (fontSizeSp * 1.75).sp,
+                                            lineHeight = (fontSizeSp * 2.0).sp,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.fillMaxWidth()
                                         )
@@ -525,16 +608,24 @@ fun QuranMushafScreen(
                                             Column {
                                                 Spacer(modifier = Modifier.height(10.dp))
                                                 Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = Teal600.copy(alpha = 0.08f),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
-                                                    Text(
-                                                        text = "${tafsirEdition.labelAr}: $shownTafsir",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = Teal600,
-                                                        modifier = Modifier.padding(10.dp)
-                                                    )
+                                                    Column(modifier = Modifier.padding(12.dp)) {
+                                                        Text(
+                                                            text = tafsirEdition.labelAr,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Teal600
+                                                        )
+                                                        Spacer(modifier = Modifier.height(2.dp))
+                                                        Text(
+                                                            text = shownTafsir,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -652,8 +743,9 @@ fun QuranMushafScreen(
             }
         }
 
-        // Ayah Dual-Tafsir Bottom Sheet
+        // Ayah Dual-Tafsir, Audio, Share & Ask-AI Bottom Sheet
         inspectedAyah?.let { ayah ->
+            val isPlayingSheetAyah = isPlaying && playingGlobalAyah == ayah.globalNumber
             ModalBottomSheet(
                 onDismissRequest = { inspectedAyah = null },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -663,15 +755,52 @@ fun QuranMushafScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${activeSurah.nameAr} — الآية ${ayah.numberInSurah}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Surface(
+                            onClick = { playSingleAyah(ayah, selectedReciter) },
+                            shape = RoundedCornerShape(50),
+                            color = if (isPlayingSheetAyah) Amber600 else Sapphire900
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (isPlayingSheetAyah) Icons.Rounded.Pause else Icons.Rounded.VolumeUp,
+                                    contentDescription = "تشغيل الآية",
+                                    tint = if (isPlayingSheetAyah) Sapphire900 else Amber500,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isPlayingSheetAyah) "إيقاف" else "سماع الآية",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isPlayingSheetAyah) Sapphire900 else Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
                     Text(
-                        text = "${activeSurah.nameAr} — الآية ${ayah.numberInSurah}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Sapphire800
+                        text = ayah.textUthmani,
+                        fontFamily = AmiriFontFamily,
+                        fontSize = 23.sp,
+                        lineHeight = 42.sp,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(ayah.textUthmani, fontSize = 21.sp, lineHeight = 36.sp, color = MaterialTheme.colorScheme.onSurface)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QuranTafsirEdition.entries.forEach { ed ->
@@ -689,19 +818,33 @@ fun QuranMushafScreen(
                     val shownTafsir = ayah.tafsirFor(tafsirEdition)
                     if (shownTafsir.isNotBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Teal600.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(tafsirEdition.labelAr, style = MaterialTheme.typography.labelLarge, color = Teal600, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(shownTafsir, style = MaterialTheme.typography.bodyMedium)
+                                Text(shownTafsir, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            inspectedAyah = null
+                            onAskAiAboutAyah(activeSurah.nameAr, ayah.numberInSurah, ayah.textUthmani)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Sapphire900, contentColor = Amber500),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("ask_ai_about_ayah_button")
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("تدبّر وتفسير أعمق بالمساعد الذكي", fontWeight = FontWeight.Bold)
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = {
                                 QuranRepository.saveBookmark(context, activeSurah.number, activeSurah.nameAr, ayah.numberInSurah)
@@ -709,12 +852,12 @@ fun QuranMushafScreen(
                                 inspectedAyah = null
                                 onFeedback("تم حفظ العلامة عند ${activeSurah.nameAr} آية ${ayah.numberInSurah}")
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Sapphire800),
+                            colors = ButtonDefaults.buttonColors(containerColor = Teal600),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("حفظ العلامة")
+                            Icon(Icons.Rounded.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("علامة")
                         }
                         Button(
                             onClick = {
@@ -722,12 +865,24 @@ fun QuranMushafScreen(
                                 inspectedAyah = null
                                 onFeedback("تم نسخ الآية الكريمة.")
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Teal600),
+                            colors = ButtonDefaults.buttonColors(containerColor = Sapphire700),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("نسخ الآية")
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("نسخ")
+                        }
+                        Button(
+                            onClick = {
+                                shareAyah(activeSurah, ayah)
+                                inspectedAyah = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Amber600, contentColor = Sapphire900),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("مشاركة")
                         }
                     }
                 }
@@ -913,7 +1068,7 @@ fun QuranMushafScreen(
                                                 Text("متابعة القراءة", style = MaterialTheme.typography.labelSmall, color = Amber600, fontWeight = FontWeight.Bold)
                                                 Text("${bm.surahNameAr} • الآية ${bm.ayahNumber}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                             }
-                                            Text("فتح", style = MaterialTheme.typography.labelLarge, color = Sapphire800, fontWeight = FontWeight.Bold)
+                                            Text("فتح", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
@@ -927,7 +1082,7 @@ fun QuranMushafScreen(
                                 QuranOfflineManager.isAudioDownloaded(context, selectedReciter, surah.number)
                             }
                             val dlPercent = activeDownloadPercents[dlKey]
-                            val thisPlaying = isPlaying && playingSurahNumber == surah.number
+                            val thisPlaying = isPlaying && playingSurahNumber == surah.number && playingGlobalAyah == 0
 
                             Surface(
                                 onClick = { openSurah(surah) },
@@ -936,7 +1091,7 @@ fun QuranMushafScreen(
                                 border = BorderStroke(
                                     1.dp,
                                     if (isDownloaded) SuccessGreen.copy(alpha = 0.45f)
-                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -946,21 +1101,27 @@ fun QuranMushafScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(Sapphire800.copy(alpha = 0.08f)),
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("${surah.number}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Sapphire800)
+                                        Text("${surah.number}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                     }
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(surah.nameAr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = surah.nameAr,
+                                                fontFamily = AmiriFontFamily,
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
                                             if (isDownloaded) {
                                                 Surface(shape = RoundedCornerShape(50), color = SuccessGreen.copy(alpha = 0.14f)) {
                                                     Text(
-                                                        "بدون إنترنت",
+                                                        "أوفلاين",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = SuccessGreen,
                                                         fontWeight = FontWeight.Bold,
@@ -982,7 +1143,7 @@ fun QuranMushafScreen(
                                     if (dlPercent != null) {
                                         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                             CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Teal600)
-                                            Text("$dlPercent%", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Sapphire800)
+                                            Text("$dlPercent%", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                         }
                                     } else {
                                         IconButton(
@@ -997,7 +1158,7 @@ fun QuranMushafScreen(
                                             Icon(
                                                 imageVector = if (isDownloaded) Icons.Rounded.OfflinePin else Icons.Rounded.Download,
                                                 contentDescription = if (isDownloaded) "متاحة بدون إنترنت" else "تنزيل ${surah.nameAr} بدون إنترنت",
-                                                tint = if (isDownloaded) SuccessGreen else Sapphire800
+                                                tint = if (isDownloaded) SuccessGreen else MaterialTheme.colorScheme.primary
                                             )
                                         }
                                     }

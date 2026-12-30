@@ -99,6 +99,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrayerAndAdhanScreen(
+    onOpenQibla: () -> Unit = {},
     onFeedback: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -334,6 +335,17 @@ fun PrayerAndAdhanScreen(
                                 Text("GPS")
                             }
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onOpenQibla,
+                            border = BorderStroke(1.dp, Amber500.copy(alpha = 0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Amber500),
+                            modifier = Modifier.fillMaxWidth().testTag("open_qibla_from_prayer_btn")
+                        ) {
+                            Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("فتح بوصلة القبلة المباشرة", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -381,7 +393,7 @@ fun PrayerAndAdhanScreen(
                         text = "طريقة الحساب الفلكي",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Sapphire800
+                        color = MaterialTheme.colorScheme.primary
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(CalculationMethod.entries) { method ->
@@ -409,7 +421,7 @@ fun PrayerAndAdhanScreen(
                     text = "مواقيت اليوم وتنبيه الأذان",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Sapphire800
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
 
@@ -453,7 +465,7 @@ fun PrayerAndAdhanScreen(
                                     text = type.labelAr,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isNext) Sapphire900 else MaterialTheme.colorScheme.onSurface
+                                    color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = timeFmt.format(Date(timeMillis)),
@@ -511,7 +523,7 @@ fun PrayerAndAdhanScreen(
                                 Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = Amber600)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
-                                    Text("تشغيل الأذان بصوت المشايخ", fontWeight = FontWeight.Bold, color = Sapphire800)
+                                    Text("تشغيل الأذان بصوت المشايخ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     Text(
                                         "أذان حقيقي مسجل من الحرمين وكبار القرّاء (${AdhanVoices.all.size} صوتاً)",
                                         style = MaterialTheme.typography.labelSmall,
@@ -533,8 +545,8 @@ fun PrayerAndAdhanScreen(
                                 showVoiceSheet = true
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = Sapphire800.copy(alpha = 0.06f),
-                            border = BorderStroke(1.dp, Sapphire800.copy(alpha = 0.14f)),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
                             modifier = Modifier.fillMaxWidth().testTag("pick_regular_adhan_btn")
                         ) {
                             Row(
@@ -544,7 +556,7 @@ fun PrayerAndAdhanScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("مؤذن الصلوات (الظهر • العصر • المغرب • العشاء)", style = MaterialTheme.typography.labelSmall, color = Teal600, fontWeight = FontWeight.Bold)
-                                    Text(regularVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Sapphire900)
+                                    Text(regularVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(
                                         text = if (regularCached) "${regularVoice.mosqueOrCountryAr} • محفوظ أوفلاين" else regularVoice.mosqueOrCountryAr,
                                         style = MaterialTheme.typography.labelSmall,
@@ -563,7 +575,7 @@ fun PrayerAndAdhanScreen(
                             },
                             shape = RoundedCornerShape(14.dp),
                             color = Amber500.copy(alpha = 0.1f),
-                            border = BorderStroke(1.dp, Amber600.copy(alpha = 0.3f)),
+                            border = BorderStroke(1.dp, Amber600.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth().testTag("pick_fajr_adhan_btn")
                         ) {
                             Row(
@@ -573,7 +585,7 @@ fun PrayerAndAdhanScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("مؤذن صلاة الفجر (الصلاة خير من النوم)", style = MaterialTheme.typography.labelSmall, color = Amber600, fontWeight = FontWeight.Bold)
-                                    Text(fajrVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Sapphire900)
+                                    Text(fajrVoice.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(
                                         text = if (fajrCached) "${fajrVoice.mosqueOrCountryAr} • محفوظ أوفلاين" else fajrVoice.mosqueOrCountryAr,
                                         style = MaterialTheme.typography.labelSmall,
@@ -635,7 +647,7 @@ fun PrayerAndAdhanScreen(
                                     text = "الأذكار والتذكير التلقائي",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Sapphire800
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             Switch(
@@ -738,7 +750,7 @@ fun PrayerAndAdhanScreen(
                     text = "اختر المدينة لحساب مواقيت الصلاة",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Sapphire800
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 LazyColumn(

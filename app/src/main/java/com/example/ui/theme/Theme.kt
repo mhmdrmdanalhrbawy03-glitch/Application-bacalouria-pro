@@ -41,17 +41,17 @@ private val AcademyLightColorScheme = lightColorScheme(
 )
 
 private val AcademyDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF8BBCE8),
-    onPrimary = Sapphire900,
+    primary = EmeraldGlow,
+    onPrimary = EmeraldDeep,
     primaryContainer = Sapphire700,
     onPrimaryContainer = Sapphire50,
     secondary = Teal500,
-    onSecondary = Sapphire900,
-    secondaryContainer = Color(0xFF0B4641),
+    onSecondary = EmeraldDeep,
+    secondaryContainer = Color(0xFF0E3D30),
     onSecondaryContainer = Teal100,
     tertiary = Amber500,
-    onTertiary = Color(0xFF2B1800),
-    tertiaryContainer = Color(0xFF5A3400),
+    onTertiary = Color(0xFF2B1A00),
+    tertiaryContainer = Color(0xFF533900),
     onTertiaryContainer = Amber100,
     background = DarkBackground,
     onBackground = DarkOnSurface,
