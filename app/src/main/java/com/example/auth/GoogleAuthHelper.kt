@@ -288,7 +288,7 @@ fun GoogleSignInButton(
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = Color(0xFF0F9D8A),
+                color = Color(0xFF283D66),
                 strokeWidth = 2.5.dp
             )
             Spacer(modifier = Modifier.width(12.dp))

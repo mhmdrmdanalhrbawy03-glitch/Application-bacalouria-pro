@@ -192,7 +192,7 @@ fun MadaniSurahContinuousView(
                             val isActiveAudio = isPlaying && playingGlobalAyah == ayah.globalNumber
                             val start = length
                             val bg = when {
-                                isActiveAudio -> if (paperTheme.isDark) Color(0xFF1F5C48) else Color(0xFFBFE3D5)
+                                isActiveAudio -> if (paperTheme.isDark) Color(0xFF2A3E66) else Color(0xFFDCE6F7)
                                 isBookmarked -> paperTheme.highlightColor
                                 else -> Color.Transparent
                             }

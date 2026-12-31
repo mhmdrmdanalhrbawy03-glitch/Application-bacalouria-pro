@@ -1173,7 +1173,7 @@ fun QuranMushafScreen(
                                     if (activeIsOffline) append(" • بدون إنترنت")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (activeIsOffline) Color(0xFF7CE8A6) else Color.White.copy(alpha = 0.72f),
+                                color = if (activeIsOffline) Amber500 else Color.White.copy(alpha = 0.72f),
                                 maxLines = 1
                             )
                         }
@@ -1517,7 +1517,7 @@ fun QuranMushafScreen(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(Icons.Rounded.OfflinePin, contentDescription = "إدارة التنزيلات", tint = Color(0xFF7CE8A6), modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Rounded.OfflinePin, contentDescription = "إدارة التنزيلات", tint = Amber500, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text("${downloadedList.size}", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
                                     }

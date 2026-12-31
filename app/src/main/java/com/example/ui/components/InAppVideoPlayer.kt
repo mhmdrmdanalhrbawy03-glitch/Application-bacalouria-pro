@@ -116,9 +116,9 @@ fun InAppVideoPlayerDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF041A14))
+                .background(Color(0xFF080F1E))
                 .safeDrawingPadding(),
-            color = Color(0xFF041A14)
+            color = Color(0xFF080F1E)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Top Player Bar

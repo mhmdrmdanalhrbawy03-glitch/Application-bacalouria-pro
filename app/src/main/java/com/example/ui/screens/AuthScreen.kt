@@ -73,7 +73,7 @@ fun AuthScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Sapphire900, Sapphire800, Color(0xFF063226))
+                    colors = listOf(Sapphire900, Sapphire800, Color(0xFF243558))
                 )
             )
     ) {

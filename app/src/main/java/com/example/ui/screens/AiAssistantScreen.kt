@@ -105,6 +105,7 @@ import com.example.ui.components.IslamicGeometricOverlay
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.Sapphire700
 import com.example.ui.theme.Sapphire800
 import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.SuccessGreen
@@ -196,7 +197,7 @@ fun AiAssistantScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(Sapphire900, Sapphire800, Color(0xFF0A4736))))
+                    .background(Brush.linearGradient(listOf(Sapphire900, Sapphire800, Sapphire700)))
             ) {
                 IslamicGeometricOverlay(color = Amber500, alpha = 0.08f, modifier = Modifier.matchParentSize())
                 FloatingGoldenStars(modifier = Modifier.matchParentSize())

@@ -242,7 +242,7 @@ private fun AdhanFullScreenContent(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF041C16), Sapphire900, Sapphire800, Sapphire700)
+                    colors = listOf(Color(0xFF080F1E), Sapphire900, Sapphire800, Sapphire700)
                 )
             )
     ) {
