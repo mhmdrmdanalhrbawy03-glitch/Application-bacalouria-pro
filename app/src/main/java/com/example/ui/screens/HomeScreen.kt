@@ -36,8 +36,10 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.ImportContacts
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -224,24 +226,29 @@ fun HomeScreen(
     val unlockedCourseIds = remember(enrollments) { enrollments.map { it.courseId }.toSet() }
     val playingAdhanVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
 
-    val hubTiles = remember(onOpenQuran, onOpenAdhkar, onOpenPrayerAndAdhan, onOpenQibla, onOpenLibraryTab, onOpenToolsTab, onOpenAiAssistant, onOpenLessons) {
+    val primaryHubTiles = remember(onOpenQuran, onOpenAdhkar, onOpenPrayerAndAdhan, onOpenQibla) {
         listOf(
-            HubTile("المصحف", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF0A6B52), "hub_quran", onOpenQuran),
-            HubTile("الأذان", Icons.Rounded.NotificationsActive, Color(0xFF1B5E75), "hub_adhan", onOpenPrayerAndAdhan),
-            HubTile("القبلة", Icons.Rounded.Explore, Color(0xFFB5892E), "hub_qibla", onOpenQibla),
-            HubTile("الأذكار", Icons.Rounded.Spa, Color(0xFF0D7A62), "hub_adhkar", onOpenAdhkar),
-            HubTile("أسماء الله", Icons.Rounded.Favorite, Color(0xFF8C3B4A), "hub_names") { onOpenLibraryTab(0) },
-            HubTile("الأحاديث", Icons.Rounded.AutoStories, Color(0xFF2B5B6C), "hub_hadith") { onOpenLibraryTab(1) },
-            HubTile("الرقية", Icons.Rounded.Shield, Color(0xFF145C4B), "hub_ruqyah") { onOpenLibraryTab(2) },
-            HubTile("القصص", Icons.Rounded.AutoAwesome, Color(0xFF8A6520), "hub_stories") { onOpenLibraryTab(3) },
-            HubTile("الصلاة", Icons.Rounded.SelfImprovement, Color(0xFF2E6B5E), "hub_prayer_guide") { onOpenLibraryTab(4) },
-            HubTile("الزكاة", Icons.Rounded.Calculate, Color(0xFF0E6B5E), "hub_zakat") { onOpenToolsTab(0) },
-            HubTile("التقويم", Icons.Rounded.CalendarMonth, Color(0xFF6E5322), "hub_calendar") { onOpenToolsTab(1) },
-            HubTile("المساجد", Icons.Rounded.Mosque, Color(0xFF184F63), "hub_mosques") { onOpenToolsTab(2) },
-            HubTile("المواريث", Icons.Rounded.Balance, Color(0xFF7A4B1E), "hub_inheritance") { onOpenToolsTab(3) },
-            HubTile("الفوائت", Icons.Rounded.HistoryEdu, Color(0xFF285943), "hub_missed") { onOpenToolsTab(5) },
-            HubTile("الحج والعمرة", Icons.Rounded.Mosque, Color(0xFF9C6F19), "hub_hajj") { onOpenToolsTab(6) },
-            HubTile("الدعاء", Icons.Rounded.VolunteerActivism, Color(0xFF5D3A6E), "hub_duas") { onOpenToolsTab(7) }
+            HubTile("المصحف", Icons.AutoMirrored.Rounded.MenuBook, Sapphire700, "hub_quran", onOpenQuran),
+            HubTile("الأذان", Icons.Rounded.NotificationsActive, Teal600, "hub_adhan", onOpenPrayerAndAdhan),
+            HubTile("القبلة", Icons.Rounded.Explore, Amber600, "hub_qibla", onOpenQibla),
+            HubTile("الأذكار", Icons.Rounded.Spa, SuccessGreen, "hub_adhkar", onOpenAdhkar)
+        )
+    }
+
+    val secondaryHubTiles = remember(onOpenLibraryTab, onOpenToolsTab) {
+        listOf(
+            HubTile("أسماء الله", Icons.Rounded.Favorite, Amber600, "hub_names") { onOpenLibraryTab(0) },
+            HubTile("الأحاديث", Icons.Rounded.AutoStories, Sapphire700, "hub_hadith") { onOpenLibraryTab(1) },
+            HubTile("الرقية", Icons.Rounded.Shield, Teal600, "hub_ruqyah") { onOpenLibraryTab(2) },
+            HubTile("القصص", Icons.Rounded.ImportContacts, Amber600, "hub_stories") { onOpenLibraryTab(3) },
+            HubTile("الصلاة", Icons.Rounded.SelfImprovement, Sapphire700, "hub_prayer_guide") { onOpenLibraryTab(4) },
+            HubTile("الزكاة", Icons.Rounded.Calculate, Teal600, "hub_zakat") { onOpenToolsTab(0) },
+            HubTile("التقويم", Icons.Rounded.CalendarMonth, Amber600, "hub_calendar") { onOpenToolsTab(1) },
+            HubTile("المساجد", Icons.Rounded.Mosque, Sapphire700, "hub_mosques") { onOpenToolsTab(2) },
+            HubTile("المواريث", Icons.Rounded.Balance, Amber600, "hub_inheritance") { onOpenToolsTab(3) },
+            HubTile("الفوائت", Icons.Rounded.HistoryEdu, Teal600, "hub_missed") { onOpenToolsTab(5) },
+            HubTile("الحج والعمرة", Icons.Rounded.FlightTakeoff, Amber600, "hub_hajj") { onOpenToolsTab(6) },
+            HubTile("الدعاء", Icons.Rounded.VolunteerActivism, Sapphire700, "hub_duas") { onOpenToolsTab(7) }
         )
     }
 
@@ -401,8 +408,8 @@ fun HomeScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, Amber600.copy(alpha = 0.4f)),
-                shadowElevation = 2.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                shadowElevation = 1.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 860.dp)
@@ -467,42 +474,97 @@ fun HomeScreen(
             }
         }
 
-        // 3. Complete Flagship App Hub Grid (12-Tile «أنا مسلم» Style Grid)
+        // 3. Organized Hub: 4 Featured Core Services + 12 Harmonious Tools
         item {
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(20.dp))
             Column(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 860.dp).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("أقسام التطبيق الشاملة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                hubTiles.chunked(4).forEach { rowTiles ->
+                Text(
+                    "الأساسيات اليومية",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    primaryHubTiles.forEach { tile ->
+                        Surface(
+                            onClick = tile.onClick,
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, tile.accent.copy(alpha = 0.28f)),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.weight(1f).testTag(tile.tag)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 14.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(tile.accent.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        tile.icon,
+                                        contentDescription = tile.title,
+                                        tint = tile.accent,
+                                        modifier = Modifier.size(25.dp)
+                                    )
+                                }
+                                Text(
+                                    text = tile.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "المكتبة والأدوات الإسلامية",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                secondaryHubTiles.chunked(4).forEach { rowTiles ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         rowTiles.forEach { tile ->
                             Surface(
                                 onClick = tile.onClick,
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                                 modifier = Modifier.weight(1f).testTag(tile.tag)
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(tile.accent.copy(alpha = 0.14f)),
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(tile.accent.copy(alpha = 0.11f)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(tile.icon, contentDescription = tile.title, tint = tile.accent, modifier = Modifier.size(23.dp))
+                                        Icon(tile.icon, contentDescription = tile.title, tint = tile.accent, modifier = Modifier.size(21.dp))
                                     }
                                     Text(
                                         text = tile.title,
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -796,8 +858,8 @@ fun HomeScreen(
                         Button(
                             onClick = onOpenQuran,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Sapphire900,
-                                contentColor = Amber500
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -900,7 +962,7 @@ fun HomeScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text("المساعد القرآني الذكي", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Amber500)
-                            Text("اسأل في التفسير والفقه والتجويد والأدعية أو أنشئ اختباراً (Gemini المجاني)", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+                            Text("اسأل في التفسير والفقه والتجويد والأدعية أو أنشئ اختباراً تفاعلياً", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
                         }
                     }
                 }
@@ -914,7 +976,8 @@ fun HomeScreen(
                 onClick = onOpenForum,
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.2.dp, Teal600.copy(alpha = 0.55f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                shadowElevation = 1.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 860.dp)
@@ -1238,8 +1301,8 @@ private fun IbadahHabitPill(
     Surface(
         onClick = onToggle,
         shape = RoundedCornerShape(12.dp),
-        color = if (done) Sapphire900 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-        border = BorderStroke(1.dp, if (done) Amber500 else Color.Transparent),
+        color = if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else Color.Transparent),
         modifier = modifier.heightIn(min = 48.dp)
     ) {
         Row(
@@ -1250,15 +1313,15 @@ private fun IbadahHabitPill(
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,
-                tint = if (done) Amber500 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                modifier = Modifier.size(14.dp)
+                tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = label,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (done) Amber500 else MaterialTheme.colorScheme.onSurface,
+                color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

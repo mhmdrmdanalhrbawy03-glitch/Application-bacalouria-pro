@@ -43,15 +43,15 @@ private val AcademyLightColorScheme = lightColorScheme(
 private val AcademyDarkColorScheme = darkColorScheme(
     primary = EmeraldGlow,
     onPrimary = EmeraldDeep,
-    primaryContainer = Sapphire700,
+    primaryContainer = Color(0xFF1B4B42),
     onPrimaryContainer = Sapphire50,
     secondary = Teal500,
     onSecondary = EmeraldDeep,
-    secondaryContainer = Color(0xFF0E3D30),
+    secondaryContainer = Color(0xFF143C34),
     onSecondaryContainer = Teal100,
     tertiary = Amber500,
-    onTertiary = Color(0xFF2B1A00),
-    tertiaryContainer = Color(0xFF533900),
+    onTertiary = Color(0xFF2B1E05),
+    tertiaryContainer = Color(0xFF473715),
     onTertiaryContainer = Amber100,
     background = DarkBackground,
     onBackground = DarkOnSurface,
@@ -61,16 +61,16 @@ private val AcademyDarkColorScheme = darkColorScheme(
     onSurfaceVariant = DarkOnSurfaceVariant,
     outline = DarkOutline,
     outlineVariant = DarkSurfaceVariant,
-    error = Color(0xFFF87171),
+    error = Color(0xFFF28B82),
     onError = Color(0xFF450A0A),
-    errorContainer = Color(0xFF5C1515),
+    errorContainer = Color(0xFF561B1B),
     onErrorContainer = Color(0xFFFEE2E2)
 )
 
 val AcademyShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 

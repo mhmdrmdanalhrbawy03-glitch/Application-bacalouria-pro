@@ -77,13 +77,14 @@ fun PoweredByWhatsAppFooter(
     onFeedback: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val whatsAppGreen = Color(0xFF1F9D55)
+    val whatsAppGreen = Color(0xFF1E9E56)
 
     Surface(
         onClick = { openDeveloperWhatsApp(context, onFeedback) },
         shape = RoundedCornerShape(18.dp),
-        color = Sapphire900,
-        border = BorderStroke(1.dp, Amber500.copy(alpha = 0.55f)),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+        shadowElevation = 1.dp,
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 860.dp)
@@ -99,27 +100,27 @@ fun PoweredByWhatsAppFooter(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
-                    .background(whatsAppGreen),
+                    .background(whatsAppGreen.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Chat,
                     contentDescription = "تواصل عبر واتساب",
-                    tint = Color.White,
+                    tint = whatsAppGreen,
                     modifier = Modifier.size(19.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.Start
             ) {
                 Text(
                     text = DEVELOPER_CREDIT_TEXT,
-                    color = Amber500,
-                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -127,7 +128,7 @@ fun PoweredByWhatsAppFooter(
                 )
                 Text(
                     text = "اضغط للتواصل عبر واتساب • $DEVELOPER_WHATSAPP_LOCAL",
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -136,15 +137,15 @@ fun PoweredByWhatsAppFooter(
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
                 shape = RoundedCornerShape(50),
-                color = whatsAppGreen.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, whatsAppGreen.copy(alpha = 0.7f))
+                color = whatsAppGreen.copy(alpha = 0.14f),
+                border = BorderStroke(0.8.dp, whatsAppGreen.copy(alpha = 0.45f))
             ) {
                 Text(
                     text = "واتساب",
-                    color = Color(0xFF7BF1A8),
+                    color = whatsAppGreen,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                 )
             }
         }

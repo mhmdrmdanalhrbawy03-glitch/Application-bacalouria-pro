@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -150,6 +152,7 @@ fun QuranMushafScreen(
     var filterType by remember { mutableStateOf("الكل") }
     var bookmark by remember { mutableStateOf<QuranBookmark?>(QuranRepository.getBookmark(context)) }
     var fontSizeSp by remember { mutableIntStateOf(QuranRepository.getFontSize(context)) }
+    var tafsirFontSize by remember { mutableIntStateOf(15) }
     var selectedReciter by remember { mutableStateOf(QuranRepository.getReciter(context)) }
     var tafsirEdition by remember { mutableStateOf(QuranRepository.getTafsirEdition(context)) }
     var showReciterSheet by remember { mutableStateOf(false) }
@@ -431,6 +434,11 @@ fun QuranMushafScreen(
                 fontSizeSp = sz
                 QuranRepository.saveFontSize(context, sz)
             },
+            onAskAiAboutAyah = { sName, aNum, aText ->
+                inspectedPageAyah = null
+                showFullMushafPages = false
+                onAskAiAboutAyah(sName, aNum, aText)
+            },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -450,6 +458,7 @@ fun QuranMushafScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -494,21 +503,35 @@ fun QuranMushafScreen(
                     Text(
                         text = pAyah.textUthmani,
                         fontFamily = AmiriFontFamily,
-                        fontSize = 23.sp,
-                        lineHeight = 42.sp,
+                        fontSize = (tafsirFontSize + 8).sp,
+                        lineHeight = ((tafsirFontSize + 8) * 1.9).sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuranTafsirEdition.entries.forEach { ed ->
-                            FilterChip(
-                                selected = tafsirEdition == ed,
-                                onClick = {
-                                    tafsirEdition = ed
-                                    QuranRepository.saveTafsirEdition(context, ed)
-                                },
-                                label = { Text(ed.labelAr) }
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuranTafsirEdition.entries.forEach { ed ->
+                                FilterChip(
+                                    selected = tafsirEdition == ed,
+                                    onClick = {
+                                        tafsirEdition = ed
+                                        QuranRepository.saveTafsirEdition(context, ed)
+                                    },
+                                    label = { Text(ed.labelAr) }
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { tafsirFontSize = (tafsirFontSize - 2).coerceAtLeast(13) }) {
+                                Icon(Icons.Rounded.TextDecrease, contentDescription = "تصغير خط التفسير", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            IconButton(onClick = { tafsirFontSize = (tafsirFontSize + 2).coerceAtMost(24) }) {
+                                Icon(Icons.Rounded.TextIncrease, contentDescription = "تكبير خط التفسير", tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
 
@@ -519,10 +542,15 @@ fun QuranMushafScreen(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(tafsirEdition.labelAr, style = MaterialTheme.typography.labelLarge, color = Teal600, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             when {
                                 loadingTafsir -> Text("جاري تحميل التفسير...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                loadedTafsir.isNotBlank() -> Text(loadedTafsir, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                loadedTafsir.isNotBlank() -> Text(
+                                    text = loadedTafsir,
+                                    fontSize = tafsirFontSize.sp,
+                                    lineHeight = (tafsirFontSize * 1.65).sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                                 else -> Text("تعذّر تحميل التفسير حالياً، تحقق من الإنترنت.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -649,8 +677,20 @@ fun QuranMushafScreen(
                     }) {
                         Icon(Icons.Rounded.TextDecrease, contentDescription = "تصغير الخط", tint = Color.White)
                     }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.White.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = QuranRepository.toArabicDigits(fontSizeSp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Amber500,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
                     IconButton(onClick = {
-                        fontSizeSp = (fontSizeSp + 2).coerceAtMost(36)
+                        fontSizeSp = (fontSizeSp + 2).coerceAtMost(40)
                         QuranRepository.saveFontSize(context, fontSizeSp)
                     }) {
                         Icon(Icons.Rounded.TextIncrease, contentDescription = "تكبير الخط", tint = Color.White)
@@ -1207,6 +1247,7 @@ fun QuranMushafScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1251,21 +1292,35 @@ fun QuranMushafScreen(
                     Text(
                         text = ayah.textUthmani,
                         fontFamily = AmiriFontFamily,
-                        fontSize = 23.sp,
-                        lineHeight = 42.sp,
+                        fontSize = (tafsirFontSize + 8).sp,
+                        lineHeight = ((tafsirFontSize + 8) * 1.9).sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuranTafsirEdition.entries.forEach { ed ->
-                            FilterChip(
-                                selected = tafsirEdition == ed,
-                                onClick = {
-                                    tafsirEdition = ed
-                                    QuranRepository.saveTafsirEdition(context, ed)
-                                },
-                                label = { Text(ed.labelAr) }
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuranTafsirEdition.entries.forEach { ed ->
+                                FilterChip(
+                                    selected = tafsirEdition == ed,
+                                    onClick = {
+                                        tafsirEdition = ed
+                                        QuranRepository.saveTafsirEdition(context, ed)
+                                    },
+                                    label = { Text(ed.labelAr) }
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { tafsirFontSize = (tafsirFontSize - 2).coerceAtLeast(13) }) {
+                                Icon(Icons.Rounded.TextDecrease, contentDescription = "تصغير خط التفسير", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            IconButton(onClick = { tafsirFontSize = (tafsirFontSize + 2).coerceAtMost(24) }) {
+                                Icon(Icons.Rounded.TextIncrease, contentDescription = "تكبير خط التفسير", tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
 
@@ -1278,8 +1333,13 @@ fun QuranMushafScreen(
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(tafsirEdition.labelAr, style = MaterialTheme.typography.labelLarge, color = Teal600, fontWeight = FontWeight.Bold)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(shownTafsir, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = shownTafsir,
+                                    fontSize = tafsirFontSize.sp,
+                                    lineHeight = (tafsirFontSize * 1.65).sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
                     }

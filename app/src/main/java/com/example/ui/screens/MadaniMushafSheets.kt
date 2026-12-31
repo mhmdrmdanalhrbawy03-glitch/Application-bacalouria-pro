@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,15 +21,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TextDecrease
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.TextIncrease
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -50,16 +58,24 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,9 +84,11 @@ import com.example.data.KhatmahState
 import com.example.data.MushafFontOption
 import com.example.data.MushafPaperTheme
 import com.example.data.MushafRenderMode
+import com.example.data.QuranPageContent
 import com.example.data.QuranReferenceData
 import com.example.data.QuranRepository
 import com.example.data.QuranSurahSummary
+import com.example.data.QuranTafsirEdition
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.Amber600
 import com.example.ui.theme.AmiriQuranFontFamily
@@ -229,16 +247,32 @@ fun MushafSettingsSheet(
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("أ-", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        IconButton(onClick = { onFontSizeChange((fontSizeSp - 2).coerceIn(18, 40)) }) {
+                            Icon(Icons.Rounded.TextDecrease, contentDescription = "تصغير الخط", tint = MaterialTheme.colorScheme.primary)
+                        }
                         Slider(
                             value = fontSizeSp.toFloat(),
-                            onValueChange = { onFontSizeChange(it.toInt().coerceIn(18, 36)) },
-                            valueRange = 18f..36f,
+                            onValueChange = { onFontSizeChange(it.toInt().coerceIn(18, 40)) },
+                            valueRange = 18f..40f,
                             colors = SliderDefaults.colors(thumbColor = Amber600, activeTrackColor = Teal600),
                             modifier = Modifier.weight(1f)
                         )
-                        Text("أ+ (${QuranRepository.toArabicDigits(fontSizeSp)})", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { onFontSizeChange((fontSizeSp + 2).coerceIn(18, 40)) }) {
+                            Icon(Icons.Rounded.TextIncrease, contentDescription = "تكبير الخط", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = QuranRepository.toArabicDigits(fontSizeSp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -523,6 +557,333 @@ fun MushafQuickJumpSheet(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(containerColor = Sapphire900, contentColor = Amber500),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("إغلاق", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MushafPageTafsirSheet(
+    pageNumber: Int,
+    tafsirEdition: QuranTafsirEdition,
+    onEditionChange: (QuranTafsirEdition) -> Unit,
+    onAskAiAboutAyah: (surahName: String, ayahNumber: Int, ayahText: String) -> Unit,
+    onFeedback: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+
+    var pageContent by remember(pageNumber) { mutableStateOf<QuranPageContent?>(null) }
+    var isLoading by remember(pageNumber) { mutableStateOf(true) }
+    var errorMsg by remember(pageNumber) { mutableStateOf<String?>(null) }
+    var tafsirFontSize by remember { mutableIntStateOf(16) }
+    val tafsirMap = remember(pageNumber) { mutableStateMapOf<String, String>() }
+    val failedSet = remember(pageNumber) { mutableStateMapOf<String, Boolean>() }
+
+    LaunchedEffect(pageNumber) {
+        isLoading = true
+        errorMsg = null
+        QuranRepository.fetchMushafPage(context, pageNumber)
+            .onSuccess {
+                pageContent = it
+                isLoading = false
+            }
+            .onFailure {
+                errorMsg = "تعذّر تحميل آيات هذه الصفحة للتفسير. تحقق من اتصال الإنترنت."
+                isLoading = false
+            }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column {
+                        Text(
+                            text = "تفسير صفحة ${QuranRepository.toArabicDigits(pageNumber)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        pageContent?.primarySurahNameAr?.takeIf { it.isNotBlank() }?.let { surahName ->
+                            Text(
+                                text = "$surahName • الجزء ${QuranRepository.toArabicDigits(pageContent?.juz ?: 1)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { tafsirFontSize = (tafsirFontSize - 2).coerceAtLeast(13) },
+                        modifier = Modifier.testTag("page_tafsir_zoom_out")
+                    ) {
+                        Icon(Icons.Rounded.TextDecrease, contentDescription = "تصغير خط التفسير", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        text = QuranRepository.toArabicDigits(tafsirFontSize),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    IconButton(
+                        onClick = { tafsirFontSize = (tafsirFontSize + 2).coerceAtMost(26) },
+                        modifier = Modifier.testTag("page_tafsir_zoom_in")
+                    ) {
+                        Icon(Icons.Rounded.TextIncrease, contentDescription = "تكبير خط التفسير", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                QuranTafsirEdition.entries.forEach { ed ->
+                    val selected = tafsirEdition == ed
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onEditionChange(ed) },
+                        label = { Text(ed.labelAr, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            Text("جاري تحميل تفسير الصفحة...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                errorMsg != null -> {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = errorMsg.orEmpty(),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+
+                else -> {
+                    val ayahs = pageContent?.ayahs.orEmpty()
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 460.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(ayahs, key = { it.globalNumber }) { ayah ->
+                            val cacheKey = "${tafsirEdition.filePrefix}_${ayah.globalNumber}"
+                            val tafsirText = tafsirMap[cacheKey]
+                            val loadFailed = failedSet[cacheKey] == true
+
+                            LaunchedEffect(cacheKey) {
+                                if (tafsirText == null) {
+                                    val fetched = QuranRepository.fetchSingleAyahTafsir(
+                                        context = context,
+                                        globalAyahNumber = ayah.globalNumber,
+                                        edition = tafsirEdition
+                                    )
+                                    if (fetched.isNotBlank()) {
+                                        tafsirMap[cacheKey] = fetched
+                                        failedSet.remove(cacheKey)
+                                    } else {
+                                        failedSet[cacheKey] = true
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.primaryContainer
+                                        ) {
+                                            Text(
+                                                text = "${ayah.surahNameAr} • آية ${QuranRepository.toArabicDigits(ayah.numberInSurah)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(
+                                                onClick = {
+                                                    val copied = buildString {
+                                                        appendLine("﴿ ${ayah.textUthmani} ﴾ [${ayah.surahNameAr}: ${ayah.numberInSurah}]")
+                                                        if (!tafsirText.isNullOrBlank()) {
+                                                            appendLine("${tafsirEdition.labelAr}: $tafsirText")
+                                                        }
+                                                    }
+                                                    clipboard.setText(AnnotatedString(copied))
+                                                    onFeedback("تم نسخ الآية والتفسير.")
+                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.ContentCopy,
+                                                    contentDescription = "نسخ الآية والتفسير",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    val shared = buildString {
+                                                        appendLine("﴿ ${ayah.textUthmani} ﴾")
+                                                        appendLine("[${ayah.surahNameAr} : ${ayah.numberInSurah}]")
+                                                        if (!tafsirText.isNullOrBlank()) {
+                                                            appendLine()
+                                                            appendLine("${tafsirEdition.labelAr}: $tafsirText")
+                                                        }
+                                                        append("\n— تطبيق نور القرآن")
+                                                    }
+                                                    runCatching {
+                                                        context.startActivity(
+                                                            Intent.createChooser(
+                                                                Intent(Intent.ACTION_SEND).apply {
+                                                                    type = "text/plain"
+                                                                    putExtra(Intent.EXTRA_TEXT, shared)
+                                                                },
+                                                                "مشاركة التفسير"
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Share,
+                                                    contentDescription = "مشاركة التفسير",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Text(
+                                        text = "﴿ ${ayah.textUthmani} ﴾",
+                                        fontFamily = AmiriQuranFontFamily,
+                                        fontSize = (tafsirFontSize + 5).sp,
+                                        lineHeight = ((tafsirFontSize + 5) * 1.95).sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+                                    Text(
+                                        text = when {
+                                            !tafsirText.isNullOrBlank() -> tafsirText
+                                            loadFailed -> "تعذّر تحميل التفسير لهذه الآية حالياً."
+                                            else -> "جاري جلب التفسير..."
+                                        },
+                                        fontSize = tafsirFontSize.sp,
+                                        lineHeight = (tafsirFontSize * 1.65).sp,
+                                        color = if (!tafsirText.isNullOrBlank()) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+
+                                    Surface(
+                                        onClick = {
+                                            onDismiss()
+                                            onAskAiAboutAyah(ayah.surahNameAr, ayah.numberInSurah, ayah.textUthmani)
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                        modifier = Modifier.heightIn(min = 42.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "تدبّر أعمق بالمساعد الذكي",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("إغلاق", fontWeight = FontWeight.Bold)

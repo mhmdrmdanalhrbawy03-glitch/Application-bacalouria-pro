@@ -10,9 +10,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +43,11 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TextDecrease
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.TextIncrease
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +68,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +111,7 @@ import com.example.data.QuranPageAyah
 import com.example.data.QuranPageContent
 import com.example.data.QuranRepository
 import com.example.data.QuranSurahSummary
+import com.example.data.QuranTafsirEdition
 import com.example.ui.theme.Amber500
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.Sapphire900
@@ -252,6 +260,7 @@ fun MadaniFullPagesBrowser(
     onAyahTap: (QuranPageAyah) -> Unit,
     onFeedback: (String) -> Unit,
     onFontSizeChanged: (Int) -> Unit,
+    onAskAiAboutAyah: (surahName: String, ayahNumber: Int, ayahText: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -266,12 +275,15 @@ fun MadaniFullPagesBrowser(
     var keepScreenOn by remember { mutableStateOf(MushafPreferences.isKeepScreenOn(context)) }
     var coloredBookmarks by remember { mutableStateOf(MushafPreferences.getColoredBookmarks(context)) }
     var khatmah by remember { mutableStateOf(MushafPreferences.getKhatmah(context)) }
+    var tafsirEdition by remember { mutableStateOf(QuranRepository.getTafsirEdition(context)) }
 
     var chromeVisible by remember { mutableStateOf(true) }
     var showJumpSlider by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showQuickJumpSheet by remember { mutableStateOf(false) }
+    var showPageTafsirSheet by remember { mutableStateOf(false) }
     var sliderPage by remember { mutableIntStateOf(initialPage.coerceIn(1, 604)) }
+    var imageZoom by remember { mutableFloatStateOf(1f) }
 
     // Keep screen awake while reading the Mushaf
     DisposableEffect(context, keepScreenOn) {
@@ -283,6 +295,7 @@ fun MadaniFullPagesBrowser(
     LaunchedEffect(pagerState.currentPage) {
         val currentPageNum = pagerState.currentPage + 1
         sliderPage = currentPageNum
+        imageZoom = 1f
         QuranRepository.saveLastMushafPage(context, currentPageNum)
         khatmah = MushafPreferences.recordKhatmahPageRead(context, currentPageNum)
         onPageChanged(currentPageNum)
@@ -305,6 +318,7 @@ fun MadaniFullPagesBrowser(
         HorizontalPager(
             state = pagerState,
             beyondViewportPageCount = 1,
+            userScrollEnabled = !(renderMode == MushafRenderMode.IMAGE_PAGES && imageZoom > 1.02f),
             modifier = Modifier.fillMaxSize()
         ) { pageIdx ->
             val pageNumber = pageIdx + 1
@@ -316,6 +330,12 @@ fun MadaniFullPagesBrowser(
                     pageNumber = pageNumber,
                     theme = paperTheme,
                     ribbonColor = pageRibbon,
+                    zoomScale = if (pageIdx == pagerState.currentPage) imageZoom else 1f,
+                    onZoomScaleChange = { next ->
+                        if (pageIdx == pagerState.currentPage) {
+                            imageZoom = next.coerceIn(1f, 3.0f)
+                        }
+                    },
                     onSingleTap = { chromeVisible = !chromeVisible },
                     onSwitchToTextMode = {
                         renderMode = MushafRenderMode.INTERACTIVE_TEXT
@@ -431,7 +451,7 @@ fun MadaniFullPagesBrowser(
             }
         }
 
-        // Bottom Floating Scrubber & Quick Jump Bar
+        // Bottom Floating Zoom, Tafsir & Quick Jump Bar
         AnimatedVisibility(
             visible = chromeVisible,
             enter = slideInVertically { it } + fadeIn(),
@@ -439,13 +459,118 @@ fun MadaniFullPagesBrowser(
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Surface(
-                color = Sapphire900.copy(alpha = 0.94f),
+                color = Sapphire900.copy(alpha = 0.95f),
                 shadowElevation = 8.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Row 1: Direct Zoom In/Out Controls + Full Page Tafsir Button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (renderMode == MushafRenderMode.IMAGE_PAGES) {
+                                        imageZoom = (imageZoom - 0.25f).coerceAtLeast(1f)
+                                    } else {
+                                        onFontSizeChanged((fontSizeSp - 2).coerceAtLeast(18))
+                                    }
+                                },
+                                modifier = Modifier.testTag("mushaf_zoom_out_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (renderMode == MushafRenderMode.IMAGE_PAGES) Icons.Rounded.ZoomOut else Icons.Rounded.TextDecrease,
+                                    contentDescription = "تصغير",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    if (renderMode == MushafRenderMode.IMAGE_PAGES) {
+                                        imageZoom = 1f
+                                    } else {
+                                        onFontSizeChanged(24)
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White.copy(alpha = 0.14f)
+                            ) {
+                                val label = if (renderMode == MushafRenderMode.IMAGE_PAGES) {
+                                    "${QuranRepository.toArabicDigits((imageZoom * 100).toInt())}٪"
+                                } else {
+                                    QuranRepository.toArabicDigits(fontSizeSp)
+                                }
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Amber500,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (renderMode == MushafRenderMode.IMAGE_PAGES) {
+                                        imageZoom = (imageZoom + 0.25f).coerceAtMost(3.0f)
+                                    } else {
+                                        onFontSizeChanged((fontSizeSp + 2).coerceAtMost(40))
+                                    }
+                                },
+                                modifier = Modifier.testTag("mushaf_zoom_in_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (renderMode == MushafRenderMode.IMAGE_PAGES) Icons.Rounded.ZoomIn else Icons.Rounded.TextIncrease,
+                                    contentDescription = "تكبير",
+                                    tint = Amber500,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { showPageTafsirSheet = true },
+                            shape = RoundedCornerShape(50),
+                            color = Teal600,
+                            modifier = Modifier.testTag("mushaf_page_tafsir_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.MenuBook,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "تفسير الصفحة",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f), thickness = 0.75.dp)
+
+                    // Row 2: Index, Page Counter & Slider Toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -456,7 +581,7 @@ fun MadaniFullPagesBrowser(
                             modifier = Modifier.testTag("mushaf_index_btn")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
@@ -482,7 +607,7 @@ fun MadaniFullPagesBrowser(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -564,6 +689,23 @@ fun MadaniFullPagesBrowser(
             onDismiss = { showQuickJumpSheet = false }
         )
     }
+
+    if (showPageTafsirSheet) {
+        MushafPageTafsirSheet(
+            pageNumber = currentPageNum,
+            tafsirEdition = tafsirEdition,
+            onEditionChange = { ed ->
+                tafsirEdition = ed
+                QuranRepository.saveTafsirEdition(context, ed)
+            },
+            onAskAiAboutAyah = { sName, aNum, aText ->
+                showPageTafsirSheet = false
+                onAskAiAboutAyah(sName, aNum, aText)
+            },
+            onFeedback = onFeedback,
+            onDismiss = { showPageTafsirSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -571,14 +713,22 @@ private fun PrintedMadaniPageView(
     pageNumber: Int,
     theme: MushafPaperTheme,
     ribbonColor: Color?,
+    zoomScale: Float,
+    onZoomScaleChange: (Float) -> Unit,
     onSingleTap: () -> Unit,
     onSwitchToTextMode: () -> Unit
 ) {
     val context = LocalContext.current
     var useFallback by remember(pageNumber) { mutableStateOf(false) }
-    var scale by remember(pageNumber) { mutableFloatStateOf(1f) }
     var offsetX by remember(pageNumber) { mutableFloatStateOf(0f) }
     var offsetY by remember(pageNumber) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(zoomScale) {
+        if (zoomScale <= 1.02f) {
+            offsetX = 0f
+            offsetY = 0f
+        }
+    }
 
     val imageUrl = remember(pageNumber, useFallback) {
         if (useFallback) MushafPreferences.pageImageFallbackUrl(pageNumber)
@@ -622,30 +772,57 @@ private fun PrintedMadaniPageView(
         }
     }
 
-    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-        val nextScale = (scale * zoomChange).coerceIn(1f, 3.2f)
-        scale = nextScale
-        if (nextScale > 1.02f) {
-            offsetX = (offsetX + panChange.x).coerceIn(-450f, 450f)
-            offsetY = (offsetY + panChange.y).coerceIn(-650f, 650f)
-        } else {
-            offsetX = 0f
-            offsetY = 0f
-        }
-    }
+    val latestZoom by rememberUpdatedState(zoomScale)
+    val latestOnZoomChange by rememberUpdatedState(onZoomScaleChange)
+    val latestOnSingleTap by rememberUpdatedState(onSingleTap)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(theme.paperColor)
             .pointerInput(pageNumber) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var currentZoom = latestZoom
+                    do {
+                        val event = awaitPointerEvent()
+                        val pointerCount = event.changes.count { it.pressed }
+                        if (pointerCount >= 2) {
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            val nextScale = (currentZoom * zoomChange).coerceIn(1f, 3.0f)
+                            currentZoom = nextScale
+                            latestOnZoomChange(nextScale)
+                            if (nextScale > 1.02f) {
+                                val maxX = (size.width * (nextScale - 1f)) / 2f
+                                val maxY = (size.height * (nextScale - 1f)) / 2f
+                                offsetX = (offsetX + panChange.x).coerceIn(-maxX, maxX)
+                                offsetY = (offsetY + panChange.y).coerceIn(-maxY, maxY)
+                            }
+                            event.changes.forEach { it.consume() }
+                        } else if (currentZoom > 1.02f && pointerCount == 1) {
+                            val panChange = event.calculatePan()
+                            val maxX = (size.width * (currentZoom - 1f)) / 2f
+                            val maxY = (size.height * (currentZoom - 1f)) / 2f
+                            offsetX = (offsetX + panChange.x).coerceIn(-maxX, maxX)
+                            offsetY = (offsetY + panChange.y).coerceIn(-maxY, maxY)
+                            if (panChange != Offset.Zero) {
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(pageNumber) {
                 detectTapGestures(
-                    onTap = { onSingleTap() },
+                    onTap = { latestOnSingleTap() },
                     onDoubleTap = {
-                        if (scale > 1.2f) {
-                            scale = 1f; offsetX = 0f; offsetY = 0f
+                        if (latestZoom > 1.2f) {
+                            latestOnZoomChange(1f)
+                            offsetX = 0f
+                            offsetY = 0f
                         } else {
-                            scale = 2.0f
+                            latestOnZoomChange(2.0f)
                         }
                     }
                 )
@@ -665,10 +842,9 @@ private fun PrintedMadaniPageView(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 4.dp, vertical = 14.dp)
-                .then(if (scale > 1.01f) Modifier.transformable(transformState) else Modifier)
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = zoomScale
+                    scaleY = zoomScale
                     translationX = offsetX
                     translationY = offsetY
                 }

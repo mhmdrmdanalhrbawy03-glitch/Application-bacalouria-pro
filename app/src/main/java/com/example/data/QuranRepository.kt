@@ -383,14 +383,14 @@ object QuranRepository {
 
     fun saveFontSize(context: Context, fontSp: Int) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_FONT_SP, fontSp.coerceIn(18, 36))
+            .putInt(KEY_FONT_SP, fontSp.coerceIn(18, 40))
             .apply()
     }
 
     fun getFontSize(context: Context): Int =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getInt(KEY_FONT_SP, 24)
-            .coerceIn(18, 36)
+            .coerceIn(18, 40)
 
     fun saveReciterId(context: Context, reciterId: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()

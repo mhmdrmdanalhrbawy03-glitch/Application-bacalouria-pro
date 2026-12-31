@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -45,6 +46,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -535,9 +537,9 @@ private fun AcademyMainContent(
                                 previousTabBeforeAi = currentTab
                                 currentTab = 5
                             },
-                            containerColor = Sapphire900,
-                            contentColor = Amber500,
-                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
                             modifier = Modifier.testTag("ai_assistant_fab")
                         ) {
                             Icon(
@@ -549,36 +551,42 @@ private fun AcademyMainContent(
                 },
                 bottomBar = {
                     if (!useRail) {
-                        NavigationBar(
-                            windowInsets = WindowInsets.navigationBars,
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 4.dp
-                        ) {
-                            destinations.forEach { dest ->
-                                val selected = currentTab == dest.index
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        if (dest.index != 3) activeExam = null
-                                        currentTab = dest.index
-                                    },
-                                    icon = {
-                                        AnimatedNavIcon(
-                                            icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = dest.label,
-                                            selected = selected,
-                                            tint = if (selected) Amber500 else MaterialTheme.colorScheme.onSurfaceVariant
+                        Column {
+                            HorizontalDivider(
+                                thickness = 0.75.dp,
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            )
+                            NavigationBar(
+                                windowInsets = WindowInsets.navigationBars,
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 1.dp
+                            ) {
+                                destinations.forEach { dest ->
+                                    val selected = currentTab == dest.index
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = {
+                                            if (dest.index != 3) activeExam = null
+                                            currentTab = dest.index
+                                        },
+                                        icon = {
+                                            AnimatedNavIcon(
+                                                icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = dest.label,
+                                                selected = selected,
+                                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        label = { Text(dest.label, maxLines = 1) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                    },
-                                    label = { Text(dest.label, maxLines = 1) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = Amber500,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = Sapphire900,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                )
+                                }
                             }
                         }
                     }
@@ -609,7 +617,14 @@ private fun AcademyMainContent(
                                             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     },
-                                    label = { Text(dest.label, maxLines = 1) }
+                                    label = { Text(dest.label, maxLines = 1) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                             }
                         }
