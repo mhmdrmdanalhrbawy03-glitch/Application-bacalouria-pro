@@ -126,7 +126,10 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsActive
 import com.example.data.BuiltInQuranContent
 import com.example.data.LiveQuranMediaService
+import com.example.data.SettingsBackupManager
 import com.example.data.UpdateInstallTracker
+import com.example.prayer.PostAdhanDuaManager
+import com.example.prayer.PrayerPrefs
 import com.example.ui.components.AnimatedNavIcon
 import com.example.ui.components.UpdateCenterSheet
 import com.example.ui.screens.AccountScreen
@@ -274,6 +277,21 @@ private fun AcademyMainContent(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(currentUserId) {
+        val databaseId = context.getString(R.string.firestore_database_id)
+        val db = FirebaseFirestore.getInstance(databaseId)
+        PrayerPrefs.onSettingsSavedListener = { ctx ->
+            SettingsBackupManager.scheduleAutoBackup(ctx)
+        }
+        val restored = SettingsBackupManager.syncOnLaunch(context, db, currentUserId)
+        if (restored) {
+            snackbarHostState.showSnackbar("تمت استعادة جميع إعداداتك المحفوظة تلقائياً بعد التحديث.")
+        }
+        if (PrayerPrefs.load(context).playPostAdhanDua) {
+            PostAdhanDuaManager.prefetchIfNeeded(context)
         }
     }
 

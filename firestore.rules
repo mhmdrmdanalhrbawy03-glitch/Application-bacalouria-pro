@@ -671,6 +671,23 @@ service cloud.firestore {
         allow update: if false; // Enrollments are immutable unlock records
         allow delete: if isStaff() && isValidId(courseId);
       }
+
+      match /preferences/{prefId} {
+        allow get: if isOwner(userId) && prefId == 'app_backup';
+        allow list: if false;
+        allow create, update: if isOwner(userId) && prefId == 'app_backup' &&
+          incoming().keys().hasAll(['userId', 'payloadJson', 'clientUpdatedAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'payloadJson', 'clientUpdatedAt', 'appVersionName', 'updatedAt']) &&
+          incoming().userId == userId &&
+          incoming().payloadJson is string &&
+          incoming().payloadJson.size() >= 2 &&
+          incoming().payloadJson.size() <= 100000 &&
+          incoming().clientUpdatedAt is int &&
+          incoming().clientUpdatedAt >= 0 &&
+          isOptionalString(incoming(), 'appVersionName', 40) &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isOwner(userId) && prefId == 'app_backup';
+      }
     }
   }
 }

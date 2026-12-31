@@ -85,6 +85,7 @@ class AdhanStopReceiver : BroadcastReceiver() {
         val notifId = intent.getIntExtra("extra_cancel_notif_id", -1)
         AdhanPlaybackService.stop(context)
         AdhanAudioManager.stopLocalOnly()
+        PostAdhanDuaManager.stop(notifyFinished = false)
         AdhkarAudioManager.stop()
         val nm = context.getSystemService(NotificationManager::class.java)
         if (notifId > 0) {
@@ -273,6 +274,14 @@ object AdhanNotifier {
                 context = context.applicationContext,
                 voice = voice,
                 asAlarm = true,
+                onFinished = {
+                    if (PrayerPrefs.load(context.applicationContext).playPostAdhanDua) {
+                        PostAdhanDuaManager.playDua(
+                            context = context.applicationContext,
+                            asAlarm = true
+                        )
+                    }
+                },
                 onError = {
                     runCatching {
                         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)

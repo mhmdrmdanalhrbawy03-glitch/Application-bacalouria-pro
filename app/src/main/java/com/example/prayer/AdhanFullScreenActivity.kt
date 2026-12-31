@@ -108,6 +108,7 @@ class AdhanFullScreenActivity : ComponentActivity() {
                         onStop = {
                             AdhanPlaybackService.stop(this)
                             AdhanAudioManager.stop()
+                            PostAdhanDuaManager.stop(notifyFinished = false)
                             cancelAdhanNotification()
                             finish()
                         },
@@ -148,12 +149,22 @@ class AdhanFullScreenActivity : ComponentActivity() {
         currentVoiceState.value = voice
         currentCityLabelState.value = settings.locationLabelAr
 
-        val alreadyPlayingSame = AdhanAudioManager.playingVoiceId.value == voice.id
-        if (autoPlay && !alreadyPlayingSame) {
+        val alreadyManagedByService = AdhanPlaybackService.isRunning
+        val alreadyPlayingSame = AdhanAudioManager.playingVoiceId.value == voice.id ||
+            PostAdhanDuaManager.isPlaying.value || PostAdhanDuaManager.isPreparing.value
+        if (autoPlay && !alreadyManagedByService && !alreadyPlayingSame) {
             AdhanAudioManager.playVoice(
                 context = applicationContext,
                 voice = voice,
-                asAlarm = true
+                asAlarm = true,
+                onFinished = {
+                    if (PrayerPrefs.load(applicationContext).playPostAdhanDua) {
+                        PostAdhanDuaManager.playDua(
+                            context = applicationContext,
+                            asAlarm = true
+                        )
+                    }
+                }
             )
         }
     }
@@ -211,7 +222,10 @@ private fun AdhanFullScreenContent(
     val playingVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
     val isBuffering by AdhanAudioManager.isBuffering.collectAsState()
     val lastError by AdhanAudioManager.lastError.collectAsState()
-    val isPlaying = playingVoiceId != null
+    val isDuaPlaying by PostAdhanDuaManager.isPlaying.collectAsState()
+    val isDuaPreparing by PostAdhanDuaManager.isPreparing.collectAsState()
+    val duaUsingTts by PostAdhanDuaManager.usingTtsFallback.collectAsState()
+    val isPlaying = playingVoiceId != null || isDuaPlaying
 
     val nowMillis = System.currentTimeMillis()
     val timeText = SimpleDateFormat("hh:mm a", Locale.forLanguageTag("ar")).format(Date(nowMillis))
@@ -378,13 +392,20 @@ private fun AdhanFullScreenContent(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(horizontalAlignment = Alignment.Start) {
                             Text(
-                                text = voice.nameAr,
+                                text = if (isDuaPlaying || isDuaPreparing) {
+                                    PostAdhanDuaManager.DUA_RECITER_AR
+                                } else {
+                                    voice.nameAr
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = when {
+                                    isDuaPreparing -> "جاري تجهيز دعاء ما بعد الأذان..."
+                                    isDuaPlaying && duaUsingTts -> "دعاء ما بعد الأذان • قراءة صوتية عربية"
+                                    isDuaPlaying -> "دعاء ما بعد الأذان • يُتلى الآن"
                                     isBuffering -> "جاري تجهيز صوت الأذان..."
                                     isPlaying -> "${voice.mosqueOrCountryAr} • يُتلى الآن"
                                     lastError != null -> lastError.orEmpty()
@@ -396,11 +417,20 @@ private fun AdhanFullScreenContent(
                         }
                     }
                 }
-                if (!isPlaying && !isBuffering) {
+                if (!isPlaying && !isBuffering && !isDuaPreparing) {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = {
-                            AdhanAudioManager.playVoice(context, voice, asAlarm = true)
+                            AdhanAudioManager.playVoice(
+                                context = context,
+                                voice = voice,
+                                asAlarm = true,
+                                onFinished = {
+                                    if (PrayerPrefs.load(context).playPostAdhanDua) {
+                                        PostAdhanDuaManager.playDua(context, asAlarm = true)
+                                    }
+                                }
+                            )
                         },
                         border = BorderStroke(1.dp, Amber500.copy(alpha = 0.65f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Amber500),
@@ -446,17 +476,19 @@ private fun AdhanFullScreenContent(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "دعاء بعد الأذان",
+                        text = "دعاء بعد الأذان • بصوت الشيخ محمد متولي الشعراوي",
                         style = MaterialTheme.typography.labelSmall,
                         color = Amber500,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "اللهم رب هذه الدعوة التامة والصلاة القائمة، آتِ محمداً الوسيلة والفضيلة، وابعثه مقاماً محموداً الذي وعدته.",
+                        text = PostAdhanDuaManager.DUA_TEXT_AR,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = if (isDuaPlaying) Amber500 else Color.White.copy(alpha = 0.88f),
+                        fontWeight = if (isDuaPlaying) FontWeight.Bold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
-                        lineHeight = 20.sp
+                        lineHeight = 22.sp
                     )
                 }
             }
@@ -483,7 +515,7 @@ private fun AdhanFullScreenContent(
                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "إيقاف الأذان",
+                        text = if (isDuaPlaying || isDuaPreparing) "إيقاف الدعاء" else "إيقاف الأذان",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )

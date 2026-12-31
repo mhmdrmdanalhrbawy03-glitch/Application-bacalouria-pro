@@ -84,7 +84,7 @@ class AdhanPlaybackService : Service() {
             }
         }
 
-        // Safety cap: stop service automatically after 6 minutes if playback hangs
+        // Safety cap: stop service automatically after 8 minutes (Adhan + post-Adhan dua)
         mainHandler.removeCallbacks(autoStopRunnable)
         mainHandler.postDelayed(autoStopRunnable, MAX_SERVICE_DURATION_MS)
 
@@ -94,7 +94,17 @@ class AdhanPlaybackService : Service() {
                 voice = voice,
                 asAlarm = true,
                 onFinished = {
-                    stopAdhanAndSelf()
+                    val freshSettings = PrayerPrefs.load(applicationContext)
+                    if (freshSettings.playPostAdhanDua) {
+                        updateNotificationForPostDua(prayer)
+                        PostAdhanDuaManager.playDua(
+                            context = applicationContext,
+                            asAlarm = true,
+                            onFinished = { stopAdhanAndSelf() }
+                        )
+                    } else {
+                        stopAdhanAndSelf()
+                    }
                 },
                 onError = {
                     // Fallback to system alarm ringtone if every MP3 source failed (e.g., offline without cache)
@@ -104,6 +114,42 @@ class AdhanPlaybackService : Service() {
         }
 
         return START_NOT_STICKY
+    }
+
+    private fun updateNotificationForPostDua(prayer: PrayerType) {
+        runCatching {
+            val stopIntent = PendingIntent.getBroadcast(
+                this,
+                99,
+                Intent(this, AdhanStopReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val openIntent = PendingIntent.getActivity(
+                this,
+                510,
+                AdhanFullScreenActivity.createIntent(this, prayer, PrayerPrefs.load(this).voiceFor(prayer).id, autoPlay = false),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(this, AdhanAlarmScheduler.CHANNEL_ADHAN_LIVE)
+                .setSmallIcon(R.drawable.ic_notif_crescent)
+                .setColor(0xFFDDB762.toInt())
+                .setContentTitle("${PostAdhanDuaManager.DUA_TITLE_AR} • ${prayer.labelAr}")
+                .setContentText("بصوت: ${PostAdhanDuaManager.DUA_RECITER_AR}")
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .bigText("${PostAdhanDuaManager.DUA_TEXT_AR}\nبصوت: ${PostAdhanDuaManager.DUA_RECITER_AR}")
+                )
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setContentIntent(openIntent)
+                .setDeleteIntent(stopIntent)
+                .addAction(android.R.drawable.ic_media_pause, "إيقاف الدعاء", stopIntent)
+                .build()
+            getSystemService(NotificationManager::class.java)
+                ?.notify(AdhanNotifier.NOTIF_ADHAN_ID, notif)
+        }
     }
 
     private fun buildForegroundNotification(
@@ -140,7 +186,8 @@ class AdhanPlaybackService : Service() {
         }
 
         return NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notif_crescent)
+            .setColor(0xFFDDB762.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(
@@ -194,6 +241,7 @@ class AdhanPlaybackService : Service() {
         mainHandler.removeCallbacks(autoStopRunnable)
         isRunning = false
         AdhanAudioManager.stopLocalOnly()
+        PostAdhanDuaManager.stop(notifyFinished = false)
         runCatching {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         }
@@ -224,7 +272,7 @@ class AdhanPlaybackService : Service() {
         const val EXTRA_VOICE_ID = "extra_service_voice_id"
         const val EXTRA_PLAY_AUDIO = "extra_service_play_audio"
         const val EXTRA_LAUNCH_FULLSCREEN = "extra_service_launch_fullscreen"
-        private const val MAX_SERVICE_DURATION_MS = 6 * 60 * 1000L
+        private const val MAX_SERVICE_DURATION_MS = 8 * 60 * 1000L
 
         @Volatile
         var isRunning: Boolean = false

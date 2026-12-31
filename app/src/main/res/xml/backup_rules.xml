@@ -1,13 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <include domain="sharedpref" path="noor_prayer_adhan_prefs.xml" />
+    <include domain="sharedpref" path="noor_adhkar_progress_prefs.xml" />
+    <include domain="sharedpref" path="noor_quran_prefs.xml" />
+    <include domain="sharedpref" path="noor_madani_mushaf_prefs.xml" />
+    <include domain="sharedpref" path="noor_khatm_prefs.xml" />
+    <include domain="sharedpref" path="noor_daily_ibadah.xml" />
+    <include domain="sharedpref" path="noor_islamic_favs.xml" />
+    <include domain="sharedpref" path="noor_sacred_checklist.xml" />
+    <include domain="sharedpref" path="noor_missed_worship_prefs.xml" />
+    <include domain="file" path="adhans" />
+    <exclude domain="sharedpref" path="noor_update_tracker_prefs.xml" />
 </full-backup-content>

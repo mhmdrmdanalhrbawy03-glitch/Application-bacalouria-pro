@@ -1,19 +1,29 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include domain="sharedpref" path="noor_prayer_adhan_prefs.xml" />
+        <include domain="sharedpref" path="noor_adhkar_progress_prefs.xml" />
+        <include domain="sharedpref" path="noor_quran_prefs.xml" />
+        <include domain="sharedpref" path="noor_madani_mushaf_prefs.xml" />
+        <include domain="sharedpref" path="noor_khatm_prefs.xml" />
+        <include domain="sharedpref" path="noor_daily_ibadah.xml" />
+        <include domain="sharedpref" path="noor_islamic_favs.xml" />
+        <include domain="sharedpref" path="noor_sacred_checklist.xml" />
+        <include domain="sharedpref" path="noor_missed_worship_prefs.xml" />
+        <include domain="file" path="adhans" />
+        <exclude domain="sharedpref" path="noor_update_tracker_prefs.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="sharedpref" path="noor_prayer_adhan_prefs.xml" />
+        <include domain="sharedpref" path="noor_adhkar_progress_prefs.xml" />
+        <include domain="sharedpref" path="noor_quran_prefs.xml" />
+        <include domain="sharedpref" path="noor_madani_mushaf_prefs.xml" />
+        <include domain="sharedpref" path="noor_khatm_prefs.xml" />
+        <include domain="sharedpref" path="noor_daily_ibadah.xml" />
+        <include domain="sharedpref" path="noor_islamic_favs.xml" />
+        <include domain="sharedpref" path="noor_sacred_checklist.xml" />
+        <include domain="sharedpref" path="noor_missed_worship_prefs.xml" />
+        <include domain="file" path="adhans" />
+        <exclude domain="sharedpref" path="noor_update_tracker_prefs.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>

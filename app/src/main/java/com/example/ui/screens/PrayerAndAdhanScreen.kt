@@ -102,9 +102,19 @@ import com.example.R
 import com.example.prayer.AdhanAlarmScheduler
 import com.example.prayer.AdhanAudioManager
 import com.example.prayer.AdhanNotifier
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.data.BackupSyncPhase
+import com.example.data.SettingsBackupManager
 import com.example.prayer.AdhanVoices
 import com.example.prayer.CalculationMethod
 import com.example.prayer.IslamicCities
+import com.example.prayer.PostAdhanDuaManager
 import com.example.prayer.PrayerPrefs
 import com.example.prayer.PrayerSettings
 import com.example.prayer.PrayerTimesCalculator
@@ -123,6 +133,7 @@ import com.example.ui.theme.Sapphire900
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.Teal600
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -147,6 +158,13 @@ fun PrayerAndAdhanScreen(
     val playingVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
     val adhanBuffering by AdhanAudioManager.isBuffering.collectAsState()
     val adhanLastError by AdhanAudioManager.lastError.collectAsState()
+    val duaPlaying by PostAdhanDuaManager.isPlaying.collectAsState()
+    val duaPreparing by PostAdhanDuaManager.isPreparing.collectAsState()
+    val duaDownloading by PostAdhanDuaManager.isDownloading.collectAsState()
+    val duaUsingTts by PostAdhanDuaManager.usingTtsFallback.collectAsState()
+    var duaCached by remember { mutableStateOf(PostAdhanDuaManager.isDownloaded(context)) }
+    val uiScope = rememberCoroutineScope()
+    val backupStatus by SettingsBackupManager.status.collectAsState()
 
     DisposableEffect(lifecycleOwner, context) {
         val obs = LifecycleEventObserver { _, event ->
@@ -156,6 +174,8 @@ fun PrayerAndAdhanScreen(
                 exactAlarmReady = AdhanAlarmScheduler.canScheduleExactAlarms(context)
                 batteryReady = AdhanAlarmScheduler.isIgnoringBatteryOptimizations(context)
                 resumeTick = System.currentTimeMillis()
+                settings = PrayerPrefs.load(context)
+                duaCached = PostAdhanDuaManager.isDownloaded(context)
                 AdhanAlarmScheduler.rescheduleAll(context)
             }
         }
@@ -773,6 +793,134 @@ fun PrayerAndAdhanScreen(
                             }
                         }
 
+                        // Sheikh Muhammad Metwally Al-Shaarawy Post-Adhan Dua Control Card
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Sapphire900.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, Amber600.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Surface(
+                                        onClick = {
+                                            if (duaPlaying || duaPreparing) {
+                                                PostAdhanDuaManager.stop(notifyFinished = false)
+                                            } else {
+                                                PostAdhanDuaManager.playDua(
+                                                    context = context,
+                                                    asAlarm = false,
+                                                    onInfo = onFeedback
+                                                )
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        color = if (duaPlaying || duaPreparing) Amber600 else Sapphire900,
+                                        modifier = Modifier.size(48.dp).testTag("preview_post_adhan_dua_btn")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            when {
+                                                duaPreparing -> CircularProgressIndicator(
+                                                    color = Sapphire900,
+                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                else -> Icon(
+                                                    imageVector = if (duaPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                                    contentDescription = if (duaPlaying) "إيقاف دعاء ما بعد الأذان" else "استماع لدعاء ما بعد الأذان بصوت الشيخ الشعراوي",
+                                                    tint = if (duaPlaying) Sapphire900 else Amber500,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "دعاء ما بعد الأذان تلقائياً",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = when {
+                                                duaPreparing -> "جاري تجهيز صوت الشيخ الشعراوي..."
+                                                duaPlaying && duaUsingTts -> "يُقرأ الآن بالصوت العربي"
+                                                duaPlaying -> "يُتلى الآن بصوت الشيخ الشعراوي"
+                                                duaDownloading -> "جاري حفظ الملف الصوتي بدون إنترنت..."
+                                                duaCached -> "${PostAdhanDuaManager.DUA_RECITER_AR} • محفوظ بدون إنترنت ✓"
+                                                else -> "${PostAdhanDuaManager.DUA_RECITER_AR} • يعمل بعد كل أذان"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (duaCached || duaPlaying) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = settings.playPostAdhanDua,
+                                        onCheckedChange = { enabled ->
+                                            updateSettings(settings.copy(playPostAdhanDua = enabled))
+                                            if (enabled) {
+                                                PostAdhanDuaManager.prefetchIfNeeded(context)
+                                                onFeedback("تم تفعيل دعاء ما بعد الأذان بصوت الشيخ الشعراوي.")
+                                            }
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Amber500,
+                                            checkedTrackColor = Sapphire800
+                                        ),
+                                        modifier = Modifier.testTag("toggle_post_adhan_dua_switch")
+                                    )
+                                }
+                                Text(
+                                    text = PostAdhanDuaManager.DUA_TEXT_AR,
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = 16.sp,
+                                    lineHeight = 25.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+                                )
+                                if (!duaCached) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            uiScope.launch {
+                                                val res = PostAdhanDuaManager.download(context)
+                                                res.onSuccess {
+                                                    duaCached = true
+                                                    onFeedback("تم حفظ دعاء ما بعد الأذان بصوت الشيخ الشعراوي ليعمل بدون إنترنت.")
+                                                }.onFailure { err ->
+                                                    onFeedback(err.message ?: "تعذّر التنزيل حالياً — سيعمل عند توفر الإنترنت مع قراءة عربية بديلة.")
+                                                }
+                                            }
+                                        },
+                                        enabled = !duaDownloading,
+                                        border = BorderStroke(1.dp, Amber600.copy(alpha = 0.55f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Amber600),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("download_post_adhan_dua_btn")
+                                    ) {
+                                        if (duaDownloading) {
+                                            CircularProgressIndicator(
+                                                color = Amber600,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("جاري حفظ صوت الشيخ الشعراوي...", fontWeight = FontWeight.Bold)
+                                        } else {
+                                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("تحميل الدعاء ليعمل بدون إنترنت", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         if (!adhanLastError.isNullOrBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -1120,6 +1268,116 @@ fun PrayerAndAdhanScreen(
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                             ) {
                                 Text("تجربة سورة الكهف", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7. Automatic Settings Backup & Restore Card
+            item {
+                val isSyncing = backupStatus.phase == BackupSyncPhase.SYNCING
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, Amber600.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Sapphire900),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSyncing) {
+                                    CircularProgressIndicator(
+                                        color = Amber500,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = when (backupStatus.phase) {
+                                            BackupSyncPhase.SYNCED, BackupSyncPhase.RESTORED -> Icons.Rounded.CloudDone
+                                            else -> Icons.Rounded.CloudSync
+                                        },
+                                        contentDescription = "حالة حفظ الإعدادات",
+                                        tint = Amber500,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "حفظ الإعدادات تلقائياً بعد التحديث",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "${backupStatus.messageAr} • ${backupStatus.formattedLastSync}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    uiScope.launch {
+                                        val res = SettingsBackupManager.backupNow(context)
+                                        res.onSuccess {
+                                            onFeedback("تم حفظ جميع إعداداتك سحابياً بنجاح.")
+                                        }.onFailure { err ->
+                                            onFeedback(err.message ?: "تعذّر الحفظ السحابي حالياً، لكن إعداداتك محفوظة على جهازك.")
+                                        }
+                                    }
+                                },
+                                enabled = !isSyncing,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Sapphire900,
+                                    contentColor = Amber500
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("prayer_backup_now_btn")
+                            ) {
+                                Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("حفظ الآن", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    uiScope.launch {
+                                        val res = SettingsBackupManager.restoreNow(context)
+                                        res.onSuccess {
+                                            settings = PrayerPrefs.load(context)
+                                            onFeedback("تمت استعادة إعداداتك وتنبيهاتك بنجاح.")
+                                        }.onFailure { err ->
+                                            onFeedback(err.message ?: "لا توجد نسخة سحابية متاحة حالياً.")
+                                        }
+                                    }
+                                },
+                                enabled = !isSyncing,
+                                border = BorderStroke(1.dp, Teal600.copy(alpha = 0.65f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Teal600),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("prayer_restore_now_btn")
+                            ) {
+                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("استعادة الإعدادات", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

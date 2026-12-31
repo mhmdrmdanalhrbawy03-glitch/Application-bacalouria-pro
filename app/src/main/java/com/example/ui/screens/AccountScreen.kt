@@ -67,11 +67,22 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.R
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.AppRoles
+import com.example.data.BackupSyncPhase
 import com.example.data.DailyIbadahTrackerPrefs
 import com.example.data.IslamicFavoritesPrefs
+import com.example.data.SettingsBackupManager
 import com.example.prayer.AdhanAlarmScheduler
 import com.example.prayer.PrayerPrefs
+import kotlinx.coroutines.launch
 import com.example.ui.components.AnimatedAuraIconBadge
 import com.example.ui.components.AnimatedCrescentGlow
 import com.example.ui.components.FloatingGoldenStars
@@ -415,23 +426,104 @@ fun AccountScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
+                val backupStatus by SettingsBackupManager.status.collectAsState()
+                val backupScope = rememberCoroutineScope()
+                val isSyncing = backupStatus.phase == BackupSyncPhase.SYNCING
+
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = SuccessGreen.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Sapphire900.copy(alpha = 0.06f),
+                    border = BorderStroke(1.dp, Amber600.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(20.dp))
-                        Text(
-                            text = "حسابك متزامن وآمن، وجميع تفضيلاتك وأدعيتك محفوظة حتى مع التحديثات المتتالية.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Sapphire900),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSyncing) {
+                                    CircularProgressIndicator(
+                                        color = Amber500,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = when (backupStatus.phase) {
+                                            BackupSyncPhase.SYNCED, BackupSyncPhase.RESTORED -> Icons.Rounded.CloudDone
+                                            else -> Icons.Rounded.CloudSync
+                                        },
+                                        contentDescription = "حالة حفظ الإعدادات",
+                                        tint = Amber500,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "حفظ الإعدادات تلقائياً مع التحديثات",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "${backupStatus.messageAr}\n${backupStatus.formattedLastSync}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    backupScope.launch {
+                                        SettingsBackupManager.backupNow(context)
+                                    }
+                                },
+                                enabled = !isSyncing,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Sapphire900,
+                                    contentColor = Amber500
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("account_backup_now_btn")
+                            ) {
+                                Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("حفظ الآن", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    backupScope.launch {
+                                        SettingsBackupManager.restoreNow(context)
+                                    }
+                                },
+                                enabled = !isSyncing,
+                                border = BorderStroke(1.dp, Teal600.copy(alpha = 0.65f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Teal600),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("account_restore_now_btn")
+                            ) {
+                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("استعادة", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 

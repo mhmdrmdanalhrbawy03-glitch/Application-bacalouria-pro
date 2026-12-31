@@ -115,6 +115,7 @@ object AdhkarPrefs {
         val next = (sp.getStringSet(K_FAVORITES, emptySet()) ?: emptySet()).toMutableSet()
         if (!next.add(dhikrId)) next.remove(dhikrId)
         sp.edit().putStringSet(K_FAVORITES, next).apply()
+        SettingsBackupManager.scheduleAutoBackup(context)
         return next
     }
 
@@ -123,6 +124,7 @@ object AdhkarPrefs {
             .edit()
             .putFloat(K_READER_FONT_SP, fontSizeSp.coerceIn(18f, 30f))
             .apply()
+        SettingsBackupManager.scheduleAutoBackup(context)
     }
 
     fun saveTasbih(context: Context, total: Int, rounds: Int, target: Int, haptics: Boolean) {
@@ -133,5 +135,6 @@ object AdhkarPrefs {
             .putInt(K_TASBIH_TARGET, target.coerceAtLeast(1))
             .putBoolean(K_TASBIH_HAPTICS, haptics)
             .apply()
+        SettingsBackupManager.scheduleAutoBackup(context)
     }
 }
