@@ -107,6 +107,9 @@ class AiAssistantViewModel : ViewModel() {
     )
     val connectionState: StateFlow<AiConnectionState> = _connectionState.asStateFlow()
 
+    private val _isTestingConnection = MutableStateFlow(false)
+    val isTestingConnection: StateFlow<Boolean> = _isTestingConnection.asStateFlow()
+
     private val history = mutableListOf<Content>()
     private var activeJob: Job? = null
 
@@ -154,6 +157,27 @@ class AiAssistantViewModel : ViewModel() {
         _connectionState.value = AiConnectionState.Ready
         _messages.value = _messages.value.map { msg ->
             if (msg.isStreaming) msg.copy(isStreaming = false) else msg
+        }
+    }
+
+    fun runConnectionTest(onResult: (AiHealthResult) -> Unit) {
+        if (_isTestingConnection.value) return
+        _isTestingConnection.value = true
+        _connectionState.value = AiConnectionState.Busy
+        viewModelScope.launch {
+            try {
+                val res = AiEngine.runHealthCheck()
+                _connectionState.value = if (res.ok) {
+                    AiConnectionState.Ready
+                } else {
+                    AiConnectionState.Issue("تعذّر الاتصال")
+                }
+                onResult(res)
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                _isTestingConnection.value = false
+            }
         }
     }
 

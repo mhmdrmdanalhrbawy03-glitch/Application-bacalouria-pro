@@ -7,6 +7,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ResponseStoppedException
@@ -24,15 +25,16 @@ import kotlinx.coroutines.withTimeout
 
 private const val TAG = "NoorAiEngine"
 
-// Free-tier Firebase AI Logic models (NO API key and NO billing required!).
-// gemini-3.5-flash-lite is primary for ultra-fast latency and generous free quota;
-// gemini-4-hydrogen is paired as automatic failover for richer depth or rate-limit resilience.
-private const val PRIMARY_MODEL = "gemini-3.5-flash-lite"
-private const val FALLBACK_MODEL = "gemini-4-hydrogen"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+// Official Free-Tier Gemini models via Google AI backend (NO API key and NO billing required!).
+private const val MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
+private const val MODEL_HYDROGEN = "gemini-4-hydrogen"
+private const val MODEL_FLASH_38 = "gemini-3.8-flash"
 
-private val TRANSIENT_STATUS_REGEX = Regex("\\b(?:429|500|502|503|504)\\b")
+private const val TIER_1_TIMEOUT_MS = 18_000L
+private const val TIER_2_TIMEOUT_MS = 20_000L
+private const val TIER_3_TIMEOUT_MS = 22_000L
+
+private val TRANSIENT_STATUS_REGEX = Regex("\\b(?:404|429|500|502|503|504)\\b")
 private val AUTH_BLOCK_REGEX = Regex("\\b(?:401|403)\\b")
 private val TRANSIENT_PHRASES = listOf(
     "unavailable",
@@ -49,7 +51,11 @@ private val TRANSIENT_PHRASES = listOf(
     "temporarily",
     "billing",
     "free tier",
-    "paid"
+    "paid",
+    "not found",
+    "deprecated",
+    "unsupported",
+    "model is not available"
 )
 
 data class AiStreamResult(
@@ -57,14 +63,30 @@ data class AiStreamResult(
     val modelLabel: String
 )
 
+data class AiHealthResult(
+    val ok: Boolean,
+    val modelLabel: String,
+    val latencyMs: Long,
+    val messageAr: String,
+    val technicalDetail: String = ""
+)
+
+private data class ModelSlot(
+    val model: GenerativeModel,
+    val label: String,
+    val timeoutMs: Long
+)
+
 /**
- * Modular Firebase AI Logic engine (Free Tier via Google AI backend — no API key required):
- * - Lazy model initialization (prevents startup crashes)
- * - Explicit ThinkingLevel matching each Gemini model contract
- *   (MINIMAL for gemini-3.5-flash-lite, LOW for gemini-4-hydrogen)
- * - Split timeout failover (25s primary -> 35s fallback)
- * - Transparent 403/App Check error surfacing
- * - Rich scholarly Arabic system instructions for Tafsir, Tajweed, Fiqh, Dua, and Quiz creation
+ * Rebuilt 3-Tier Free-Tier Firebase AI Logic Engine (Google AI Backend — Zero API Key Needed):
+ * - Explicitly targets GenerativeBackend.googleAI() so no paid Vertex AI billing is triggered.
+ * - Automatic 3-model failover chain:
+ *     1) gemini-3.5-flash-lite (ThinkingLevel.MINIMAL, 18s)
+ *     2) gemini-4-hydrogen     (ThinkingLevel.LOW, 20s)
+ *     3) gemini-3.8-flash      (ThinkingLevel.LOW, 22s)
+ * - Total worst-case window stays <= 60s.
+ * - Strict transparent surfacing for HTTP 403 / App Check attestation failures.
+ * - Includes live connection self-test (runHealthCheck).
  */
 object AiEngine {
 
@@ -78,10 +100,12 @@ object AiEngine {
            - **فائدة عملية / خطوات تطبيقية**
         3. في التفسير والتدبر: استرشد بمنهج الميسر وابن كثير والسعدي مع إبراز رسائل الطمأنينة والعمل.
         4. في أحكام التجويد: عرّف الحكم باختصار، واذكر حروفه، وهات أمثلة صحيحة من المصحف مع توضيح موضع التطبيق.
-        5. في الفقه والمسائل الشرعية: اعرض القول الراجح أو أقوال المذاهب المعتبرة بأدب وإنصاف، واختم بتذكير لطيف بأن الإجابة تعليمية وأن الفتوى الملزمة في النوازل الخاصة تُؤخذ من العلماء المعتمدين أو قسم «المنتدى الديني واسأل الشيخ» داخل التطبيق.
+        5. في الفقه والمسائل الشرعية: اعرض القول الراجح أو أقوال المذاهب المعتبرة بأدب وإنصاف، واختم بتذكير لطيف بأن الإجابة تعليمية وأن الفتوى الملزمة في النوازل الخاصة تُؤخذ من العلماء المعتمدين أو قسم «اسأل الشيخ» داخل التطبيق.
         6. في الأدعية والتزكية: استخدم الأدعية المأثورة من القرآن والسنة بنبرة إيمانية دافئة تشرح الصدر.
         7. عند تحليل صورة صفحة مصحف أو درس: اقرأ ما يظهر بوضوح، صحّح الفهم بلطف، واشرح المعنى وأبرز أحكام التلاوة.
     """.trimIndent()
+
+    private fun aiClient() = Firebase.ai(backend = GenerativeBackend.googleAI())
 
     private fun buildQuizSchema(): Schema = Schema.obj(
         properties = mapOf(
@@ -104,7 +128,7 @@ object AiEngine {
     )
 
     private fun buildChatModel(modelName: String, level: ThinkingLevel): GenerativeModel =
-        Firebase.ai.generativeModel(
+        aiClient().generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
                 maxOutputTokens = 4096
@@ -116,7 +140,7 @@ object AiEngine {
         )
 
     private fun buildQuizModel(modelName: String, level: ThinkingLevel): GenerativeModel =
-        Firebase.ai.generativeModel(
+        aiClient().generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
@@ -129,13 +153,114 @@ object AiEngine {
             systemInstruction = content { text(systemPrompt) }
         )
 
-    // gemini-3.5-flash-lite supports ThinkingLevel.MINIMAL; gemini-4-hydrogen requires ThinkingLevel.LOW
-    private val primaryChat by lazy { buildChatModel(PRIMARY_MODEL, ThinkingLevel.MINIMAL) }
-    private val fallbackChat by lazy { buildChatModel(FALLBACK_MODEL, ThinkingLevel.LOW) }
-    private val primaryQuiz by lazy { buildQuizModel(PRIMARY_MODEL, ThinkingLevel.MINIMAL) }
-    private val fallbackQuiz by lazy { buildQuizModel(FALLBACK_MODEL, ThinkingLevel.LOW) }
+    // Strictly match ThinkingLevel to each model contract:
+    // - gemini-3.5-flash-lite supports MINIMAL
+    // - gemini-4-hydrogen & gemini-3.8-flash require LOW (MINIMAL throws HTTP 400)
+    private val chatSlots by lazy {
+        listOf(
+            ModelSlot(buildChatModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL), "Gemini 3.5 Lite • مجاني", TIER_1_TIMEOUT_MS),
+            ModelSlot(buildChatModel(MODEL_HYDROGEN, ThinkingLevel.LOW), "Gemini 4 Hydrogen • مجاني", TIER_2_TIMEOUT_MS),
+            ModelSlot(buildChatModel(MODEL_FLASH_38, ThinkingLevel.LOW), "Gemini 3.8 Flash • مجاني", TIER_3_TIMEOUT_MS)
+        )
+    }
+
+    private val quizSlots by lazy {
+        listOf(
+            ModelSlot(buildQuizModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL), "Gemini 3.5 Lite • مجاني", TIER_1_TIMEOUT_MS),
+            ModelSlot(buildQuizModel(MODEL_HYDROGEN, ThinkingLevel.LOW), "Gemini 4 Hydrogen • مجاني", TIER_2_TIMEOUT_MS),
+            ModelSlot(buildQuizModel(MODEL_FLASH_38, ThinkingLevel.LOW), "Gemini 3.8 Flash • مجاني", TIER_3_TIMEOUT_MS)
+        )
+    }
+
+    private val healthSlots by lazy {
+        listOf(
+            ModelSlot(
+                aiClient().generativeModel(
+                    modelName = MODEL_FLASH_LITE,
+                    generationConfig = generationConfig {
+                        maxOutputTokens = 32
+                        thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
+                    }
+                ),
+                "Gemini 3.5 Lite",
+                12_000L
+            ),
+            ModelSlot(
+                aiClient().generativeModel(
+                    modelName = MODEL_HYDROGEN,
+                    generationConfig = generationConfig {
+                        maxOutputTokens = 32
+                        thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+                    }
+                ),
+                "Gemini 4 Hydrogen",
+                15_000L
+            ),
+            ModelSlot(
+                aiClient().generativeModel(
+                    modelName = MODEL_FLASH_38,
+                    generationConfig = generationConfig {
+                        maxOutputTokens = 32
+                        thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+                    }
+                ),
+                "Gemini 3.8 Flash",
+                15_000L
+            )
+        )
+    }
 
     fun isFirebaseReady(): Boolean = runCatching { FirebaseApp.getInstance() }.isSuccess
+
+    suspend fun runHealthCheck(): AiHealthResult {
+        if (!isFirebaseReady()) {
+            return AiHealthResult(
+                ok = false,
+                modelLabel = "",
+                latencyMs = 0L,
+                messageAr = "Firebase غير مهيّأ في هذه النسخة.",
+                technicalDetail = "FirebaseApp not initialized"
+            )
+        }
+        val started = System.currentTimeMillis()
+        return try {
+            val result = runAcrossSlots(
+                slots = healthSlots,
+                onSwitching = {}
+            ) { model, label ->
+                val resp = model.generateContent("أجب بكلمة واحدة فقط: جاهز")
+                AiStreamResult(resp.text.orEmpty().trim(), label)
+            }
+            val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L)
+            if (result.text.isNotBlank()) {
+                AiHealthResult(
+                    ok = true,
+                    modelLabel = result.modelLabel,
+                    latencyMs = elapsed,
+                    messageAr = "المساعد متصل ويعمل بنجاح عبر ${result.modelLabel} (${elapsed}ms)"
+                )
+            } else {
+                AiHealthResult(
+                    ok = false,
+                    modelLabel = result.modelLabel,
+                    latencyMs = elapsed,
+                    messageAr = "تم الاتصال لكن عاد الرد فارغاً."
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L)
+            val (msg, code) = formatFriendlyError(e)
+            AiHealthResult(
+                ok = false,
+                modelLabel = "",
+                latencyMs = elapsed,
+                messageAr = msg,
+                technicalDetail = code
+            )
+        }
+    }
 
     suspend fun streamReply(
         prompt: String,
@@ -145,12 +270,9 @@ object AiEngine {
         onPartial: (text: String, modelLabel: String) -> Unit
     ): AiStreamResult {
         val cleanHistory = sanitizeHistory(history)
-        return runWithFailover(
-            primary = primaryChat,
-            fallback = fallbackChat,
-            primaryLabel = "Gemini مجاني • سريع",
-            fallbackLabel = "Gemini مجاني • متقدم",
-            onSwitching = { onStatus("التبديل إلى المحرك البديل المجاني...") }
+        return runAcrossSlots(
+            slots = chatSlots,
+            onSwitching = { nextLabel -> onStatus("التبديل تلقائياً إلى $nextLabel...") }
         ) { model, label ->
             val buffer = StringBuilder()
 
@@ -188,7 +310,7 @@ object AiEngine {
                 if (attachedImage == null && cleanHistory.isNotEmpty() && buffer.isEmpty() &&
                     ("role" in lower || "history" in lower || "alternat" in lower || "400" in lower)
                 ) {
-                    Log.w(TAG, "History rejected; retrying stateless turn", e)
+                    Log.w(TAG, "History rejected; retrying stateless turn on $label", e)
                     collect(useHistory = false)
                 } else {
                     throw e
@@ -208,12 +330,9 @@ object AiEngine {
             اجعل كل سؤال واضحاً بـ 4 اختيارات منطقية، وحدد رقم الإجابة الصحيحة (0 إلى 3) مع شرح مختصر مفيد يوضح الدليل أو القاعدة.
         """.trimIndent()
 
-        return runWithFailover(
-            primary = primaryQuiz,
-            fallback = fallbackQuiz,
-            primaryLabel = "Gemini مجاني • سريع",
-            fallbackLabel = "Gemini مجاني • متقدم",
-            onSwitching = { onStatus("التبديل إلى المحرك البديل المجاني...") }
+        return runAcrossSlots(
+            slots = quizSlots,
+            onSwitching = { nextLabel -> onStatus("التبديل تلقائياً إلى $nextLabel...") }
         ) { model, label ->
             val buffer = StringBuilder()
             model.generateContentStream(quizPrompt).collect { chunk ->
@@ -224,30 +343,32 @@ object AiEngine {
         }
     }
 
-    private suspend fun <T> runWithFailover(
-        primary: GenerativeModel,
-        fallback: GenerativeModel,
-        primaryLabel: String,
-        fallbackLabel: String,
-        onSwitching: () -> Unit,
+    private suspend fun <T> runAcrossSlots(
+        slots: List<ModelSlot>,
+        onSwitching: (String) -> Unit,
         block: suspend (GenerativeModel, String) -> T
     ): T {
-        try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary, primaryLabel) }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary timed out after ${PRIMARY_TIMEOUT_MS}ms; switching to fallback", e)
-            onSwitching()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!shouldFailover(e)) {
+        var lastError: Exception? = null
+        slots.forEachIndexed { index, slot ->
+            try {
+                return withTimeout(slot.timeoutMs) { block(slot.model, slot.label) }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                lastError = e
+                Log.w(TAG, "Slot ${slot.label} timed out after ${slot.timeoutMs}ms", e)
+                if (index < slots.lastIndex) onSwitching(slots[index + 1].label)
+            } catch (e: CancellationException) {
                 throw e
+            } catch (e: Exception) {
+                if (!shouldFailover(e) || index == slots.lastIndex) {
+                    throw e
+                }
+                lastError = e
+                Log.w(TAG, "Slot ${slot.label} failed (${e.javaClass.simpleName}); switching to next model", e)
+                onSwitching(slots[index + 1].label)
             }
-            Log.w(TAG, "Primary transient failure (${e.javaClass.simpleName}); switching to fallback", e)
-            onSwitching()
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, fallbackLabel) }
+        throw lastError ?: IllegalStateException("All free Gemini model tiers failed.")
     }
 
     private fun isAppCheckOrAuthError(e: Exception): Boolean {
@@ -286,21 +407,21 @@ object AiEngine {
         val lower = raw.lowercase()
         val message = when {
             "app check" in lower || "appcheck" in lower || "attestation" in lower || "403" in lower ->
-                "تعذّر التحقق من أمان الاتصال (App Check). تأكد من تحديث التطبيق ووجود إنترنت مستقر ثم أعد المحاولة."
+                "تعذّر التحقق من أمان الاتصال (App Check). تأكد من تسجيل رمز App Check لهذه النسخة في Firebase أو افتح التطبيق من أحدث نسخة منشورة ثم أعد المحاولة."
             "billing" in lower || "paid" in lower || "free tier" in lower ->
-                "التطبيق يعمل على نماذج Gemini المجانية بدون مفتاح API. ظهرت رسالة تقييد مؤقتة على الخدمة؛ انتظر لحظات أو أعد المحاولة، كما يمكنك طرح سؤالك للشيخ مباشرة في «المنتدى الديني»."
+                "تمت تجربة جميع نماذج Gemini المجانية الثلاثة بدون مفتاح API. الخدمة مقيّدة مؤقتاً في مشروع Firebase؛ جرّب لاحقاً أو اسأل الشيخ مباشرة في «المنتدى الديني»."
             "404" in lower || "not found" in lower ->
-                "النموذج المجاني قيد التحديث مؤقتاً على الخادم. اضغط «إعادة المحاولة»."
+                "النموذج المطلوب غير متاح مؤقتاً على الخادم. اضغط «إعادة المحاولة» أو استخدم زر «فحص الاتصال»."
             "quota" in lower || "429" in lower || "rate limit" in lower ->
-                "تم تجاوز حد الطلبات المجاني في هذه اللحظة. انتظر بضع ثوانٍ ثم اضغط «إعادة المحاولة»."
+                "تم الوصول لحد الطلبات المجانية المؤقت لجميع النماذج. انتظر 10 ثوانٍ ثم اضغط «إعادة المحاولة»."
             "network" in lower || "unable to resolve host" in lower || "failed to connect" in lower || "timeout" in lower ->
                 "انقطع الاتصال بالإنترنت أو تأخر رد الخادم. تحقق من الشبكة وأعد المحاولة."
             "safety" in lower || "blocked" in lower ->
                 "تم حجب الإجابة لحماية جودة المحتوى. حاول صياغة السؤال بعبارة أوضح."
             else ->
-                "تعذّر إتمام الرد الآن. اضغط «إعادة المحاولة» للمتابعة."
+                "تعذّر إتمام الرد الآن. اضغط «إعادة المحاولة» أو اضغط أيقونة الفحص بالأعلى."
         }
-        val shortCode = raw.take(90)
+        val shortCode = raw.take(100)
         return message to shortCode
     }
 }

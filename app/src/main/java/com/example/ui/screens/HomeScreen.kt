@@ -47,10 +47,13 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Share
@@ -60,6 +63,7 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -114,6 +118,8 @@ import com.example.data.VideoLesson
 import com.example.prayer.AdhanAudioManager
 import com.example.prayer.AdhanNotifier
 import com.example.prayer.AdhanVoices
+import com.example.prayer.AdhkarAudioCatalog
+import com.example.prayer.AdhkarAudioManager
 import com.example.prayer.PrayerPrefs
 import com.example.prayer.PrayerTimesCalculator
 import com.example.prayer.PrayerType
@@ -240,6 +246,8 @@ fun HomeScreen(
     }
     val unlockedCourseIds = remember(enrollments) { enrollments.map { it.courseId }.toSet() }
     val playingAdhanVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
+    val playingRadioId by AdhkarAudioManager.playingTrackId.collectAsState()
+    val isRadioBuffering by AdhkarAudioManager.isBuffering.collectAsState()
 
     val lapisIconAccent = if (isDark) Color(0xFFB5C7EC) else Sapphire700
     val bronzeIconAccent = if (isDark) Color(0xFFD9A679) else Teal600
@@ -1225,6 +1233,102 @@ fun HomeScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 7b. Live 24/7 Islamic Radios & Reflections (1-Tap Playback)
+        item {
+            Spacer(modifier = Modifier.height(22.dp))
+            TopSectionHeader(
+                title = "إذاعات القرآن والذكر 24/7",
+                actionLabel = if (playingRadioId != null) "إيقاف" else "الأذكار",
+                onActionClick = {
+                    if (playingRadioId != null) {
+                        AdhkarAudioManager.stop()
+                    } else {
+                        onOpenAdhkar()
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.testTag("home_live_radios_row")
+            ) {
+                itemsIndexed(AdhkarAudioCatalog.liveRadios) { _, radio ->
+                    val isActive = playingRadioId == radio.id
+                    Surface(
+                        onClick = { AdhkarAudioManager.playOrToggle(context, radio) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isActive) Sapphire900 else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isActive) Amber500 else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                        ),
+                        shadowElevation = if (isActive) 3.dp else 0.dp,
+                        modifier = Modifier
+                            .width(218.dp)
+                            .heightIn(min = 76.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(
+                                        if (isActive) Amber500.copy(alpha = 0.18f)
+                                        else bronzeIconAccent.copy(alpha = 0.13f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when {
+                                    isActive && isRadioBuffering -> CircularProgressIndicator(
+                                        color = Amber500,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    isActive -> AnimatedAudioBars(color = Amber500, barWidth = 3.dp, maxHeight = 20.dp)
+                                    else -> Icon(
+                                        Icons.Rounded.Radio,
+                                        contentDescription = radio.titleAr,
+                                        tint = bronzeIconAccent,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = radio.titleAr,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isActive) Amber500 else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isActive && isRadioBuffering) "جاري الاتصال..."
+                                    else if (isActive) "يعمل الآن • اضغط للإيقاف"
+                                    else radio.reciterAr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isActive) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = if (isActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isActive) "إيقاف" else "تشغيل",
+                                tint = if (isActive) Amber500 else goldIconAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
                 }

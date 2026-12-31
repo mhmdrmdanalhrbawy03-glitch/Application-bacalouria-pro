@@ -420,6 +420,7 @@ private fun AcademyMainContent(
     val aiIsGenerating by aiViewModel.isGenerating.collectAsStateWithLifecycle()
     val aiStatusMessage by aiViewModel.statusMessage.collectAsStateWithLifecycle()
     val aiConnectionState by aiViewModel.connectionState.collectAsStateWithLifecycle()
+    val aiIsTestingConnection by aiViewModel.isTestingConnection.collectAsStateWithLifecycle()
 
     LaunchedEffect(profile, courses, teachers, videos, materials, exams, userRole, displayName) {
         aiViewModel.updateAcademyContext(
@@ -848,6 +849,20 @@ private fun AcademyMainContent(
                                     isGenerating = aiIsGenerating,
                                     statusMessage = aiStatusMessage,
                                     connectionState = aiConnectionState,
+                                    isTestingConnection = aiIsTestingConnection,
+                                    onTestConnection = {
+                                        aiViewModel.runConnectionTest { res ->
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    if (res.ok) res.messageAr
+                                                    else "${res.messageAr}${if (res.technicalDetail.isNotBlank()) " (${res.technicalDetail.take(45)})" else ""}"
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onOpenForum = {
+                                        currentTab = 14
+                                    },
                                     isStaff = isStaff,
                                     academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن",
                                     showBackButton = true,

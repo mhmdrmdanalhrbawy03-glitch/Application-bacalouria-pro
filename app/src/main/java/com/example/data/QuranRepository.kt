@@ -115,6 +115,11 @@ object QuranReciters {
 
     fun singleAyahAudioUrl(reciter: QuranReciter, globalAyahNumber: Int): String =
         "https://cdn.islamic.network/quran/audio/128/${reciter.cdnFolder}/$globalAyahNumber.mp3"
+
+    fun singleAyahCandidateUrls(reciter: QuranReciter, globalAyahNumber: Int): List<String> = listOf(
+        "https://cdn.islamic.network/quran/audio/128/${reciter.cdnFolder}/$globalAyahNumber.mp3",
+        "https://cdn.islamic.network/quran/audio/64/${reciter.cdnFolder}/$globalAyahNumber.mp3"
+    ).distinct()
 }
 
 /**

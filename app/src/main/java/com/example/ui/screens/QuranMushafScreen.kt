@@ -96,10 +96,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.example.prayer.AdhanAudioManager
+import com.example.prayer.AdhkarAudioManager
 import com.example.data.AudioDownloadState
 import com.example.data.BookmarkRibbonColor
 import com.example.data.ColoredBookmark
@@ -194,7 +198,15 @@ fun QuranMushafScreen(
     var surahError by remember { mutableStateOf<String?>(null) }
     var inspectedAyah by remember { mutableStateOf<QuranAyah?>(null) }
 
-    val exoPlayer = remember(context) { ExoPlayer.Builder(context).build() }
+    val exoPlayer = remember(context) {
+        val attrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+            .build()
+        ExoPlayer.Builder(context).build().apply {
+            setAudioAttributes(attrs, true)
+        }
+    }
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
     var playingSurahNumber by remember { mutableIntStateOf(0) }
@@ -280,8 +292,14 @@ fun QuranMushafScreen(
         val isLocal = QuranOfflineManager.isAudioDownloaded(context, reciter, summary.number)
         val playableUri = QuranOfflineManager.playableAudioUri(context, reciter, summary.number)
         if (playingGlobalAyah == 0 && playingSurahNumber == summary.number && exoPlayer.mediaItemCount > 0 && selectedReciter.id == reciter.id) {
-            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+            if (exoPlayer.isPlaying) exoPlayer.pause() else {
+                runCatching { AdhkarAudioManager.stop() }
+                runCatching { AdhanAudioManager.stop() }
+                exoPlayer.play()
+            }
         } else {
+            runCatching { AdhkarAudioManager.stop() }
+            runCatching { AdhanAudioManager.stop() }
             selectedReciter = reciter
             QuranRepository.saveReciterId(context, reciter.id)
             playingGlobalAyah = 0
@@ -302,11 +320,13 @@ fun QuranMushafScreen(
         if (playingGlobalAyah == ayah.globalNumber && exoPlayer.isPlaying) {
             exoPlayer.pause()
         } else {
-            val ayahUrl = QuranReciters.singleAyahAudioUrl(reciter, ayah.globalNumber)
+            runCatching { AdhkarAudioManager.stop() }
+            runCatching { AdhanAudioManager.stop() }
+            val candidates = QuranReciters.singleAyahCandidateUrls(reciter, ayah.globalNumber)
             playingGlobalAyah = ayah.globalNumber
             playingFromOffline = false
-            pendingFallbackUrls = emptyList()
-            exoPlayer.setMediaItem(MediaItem.fromUri(ayahUrl))
+            pendingFallbackUrls = candidates.drop(1)
+            exoPlayer.setMediaItem(MediaItem.fromUri(candidates.first()))
             exoPlayer.prepare()
             exoPlayer.play()
         }
@@ -316,11 +336,13 @@ fun QuranMushafScreen(
         if (playingGlobalAyah == globalNumber && exoPlayer.isPlaying) {
             exoPlayer.pause()
         } else {
-            val ayahUrl = QuranReciters.singleAyahAudioUrl(reciter, globalNumber)
+            runCatching { AdhkarAudioManager.stop() }
+            runCatching { AdhanAudioManager.stop() }
+            val candidates = QuranReciters.singleAyahCandidateUrls(reciter, globalNumber)
             playingGlobalAyah = globalNumber
             playingFromOffline = false
-            pendingFallbackUrls = emptyList()
-            exoPlayer.setMediaItem(MediaItem.fromUri(ayahUrl))
+            pendingFallbackUrls = candidates.drop(1)
+            exoPlayer.setMediaItem(MediaItem.fromUri(candidates.first()))
             exoPlayer.prepare()
             exoPlayer.play()
         }

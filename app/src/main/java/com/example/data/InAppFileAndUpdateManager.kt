@@ -51,8 +51,12 @@ data class ResolvedVideoSource(
 ) {
     val isAudioOnlyStream: Boolean
         get() {
-            val pathPart = playableUrl.lowercase(Locale.US).substringBefore('?').substringBefore('#')
-            return pathPart.endsWith(".mp3") || pathPart.endsWith(".m4a") || pathPart.endsWith(".aac") || pathPart.endsWith(".ogg")
+            val lower = playableUrl.lowercase(Locale.US)
+            val pathPart = lower.substringBefore('?').substringBefore('#')
+            return pathPart.endsWith(".mp3") || pathPart.endsWith(".m4a") ||
+                pathPart.endsWith(".aac") || pathPart.endsWith(".ogg") ||
+                lower.contains("qurango.net/radio/") ||
+                lower.contains("/radio/")
         }
 }
 
@@ -68,12 +72,16 @@ object VideoUrlHelper {
 
         val directExtensions = listOf(".mp4", ".m3u8", ".webm", ".mkv", ".mov", ".3gp", ".mpd", ".mp3", ".m4a", ".aac", ".ogg")
         val pathPart = lower.substringBefore('?').substringBefore('#')
-        if (directExtensions.any { pathPart.endsWith(it) }) {
+        val isDirectStreamUrl = directExtensions.any { pathPart.endsWith(it) } ||
+            lower.contains("qurango.net/radio/") ||
+            lower.contains("playlist.m3u8") ||
+            (lower.contains("/live/") && lower.contains(".m3u8"))
+        if (isDirectStreamUrl) {
             return ResolvedVideoSource(VideoSourceType.DIRECT_STREAM, safeUrl)
         }
 
         extractYouTubeId(safeUrl)?.let { videoId ->
-            val embed = "https://www.youtube.com/embed/$videoId?playsinline=1&rel=0&modestbranding=1&autoplay=1"
+            val embed = "https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&rel=0&modestbranding=1&autoplay=1"
             return ResolvedVideoSource(VideoSourceType.YOUTUBE_EMBED, embed)
         }
 

@@ -4,12 +4,16 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -384,14 +388,26 @@ object AdhkarAudioManager {
         }
     }
 
+    @OptIn(UnstableApi::class)
     private fun startExoWithSource(appCtx: Context, sourceUri: String) {
         runCatching {
+            // Stop active Adhan so two audio streams never overlap
+            runCatching { AdhanAudioManager.stop() }
             val attrs = AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
                 .build()
 
-            val player = exoPlayer ?: ExoPlayer.Builder(appCtx).build().also { exo ->
+            val httpFactory = DefaultHttpDataSource.Factory()
+                .setUserAgent("Mozilla/5.0 (Linux; Android) NoorAlQuran")
+                .setConnectTimeoutMs(15_000)
+                .setReadTimeoutMs(25_000)
+                .setAllowCrossProtocolRedirects(true)
+
+            val player = exoPlayer ?: ExoPlayer.Builder(appCtx)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+                .build()
+                .also { exo ->
                 exo.setAudioAttributes(attrs, true)
                 exo.addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
