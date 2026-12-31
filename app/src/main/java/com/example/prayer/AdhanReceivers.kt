@@ -21,6 +21,7 @@ import java.util.Locale
 
 class AdhanAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val pendingResult = goAsync()
         val pm = context.getSystemService(android.os.PowerManager::class.java)
         val wakeLock = runCatching {
             @Suppress("DEPRECATION")
@@ -31,39 +32,64 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 "noor_alquran:adhan_wakeup"
             )?.apply {
                 setReferenceCounted(false)
-                acquire(20_000L)
+                acquire(15_000L)
             }
         }.getOrNull()
 
         try {
             AdhanAlarmScheduler.ensureChannels(context)
             val prayerKey = intent.getStringExtra(AdhanAlarmScheduler.EXTRA_PRAYER_KEY)
+            val isTestAlarm = intent.getBooleanExtra(AdhanAlarmScheduler.EXTRA_IS_TEST_ALARM, false)
             val prayer = PrayerType.entries.firstOrNull { it.key == prayerKey } ?: PrayerType.FAJR
             val settings = PrayerPrefs.load(context)
+            val voice = settings.voiceFor(prayer)
 
-            AdhanNotifier.postAdhanNotification(
-                context = context,
-                prayer = prayer,
-                playRealAdhan = settings.speakAdhanVoice,
-                settings = settings,
-                tryDirectFullScreenLaunch = true
-            )
+            // Prefer dedicated mediaPlayback Foreground Service so Android keeps the process alive,
+            // wakes the screen, shows the full-screen Adhan UI, and plays the full MP3 without interruption.
+            val startedService = runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    AdhanPlaybackService.createStartIntent(
+                        context = context,
+                        prayer = prayer,
+                        voiceId = voice.id,
+                        playAudio = settings.speakAdhanVoice,
+                        launchFullScreen = true
+                    )
+                )
+                true
+            }.getOrDefault(false)
+
+            if (!startedService) {
+                AdhanNotifier.postAdhanNotification(
+                    context = context,
+                    prayer = prayer,
+                    playRealAdhan = settings.speakAdhanVoice,
+                    settings = settings,
+                    tryDirectFullScreenLaunch = true
+                )
+            }
+
             // Always schedule the next prayer alarm so Adhan keeps working continuously
-            AdhanAlarmScheduler.scheduleNextAdhan(context, settings)
+            if (!isTestAlarm) {
+                AdhanAlarmScheduler.scheduleNextAdhan(context, settings)
+            }
         } finally {
             runCatching {
                 if (wakeLock?.isHeld == true) wakeLock.release()
             }
+            runCatching { pendingResult.finish() }
         }
     }
 }
 
 class AdhanStopReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        AdhanAudioManager.stop()
+        AdhanPlaybackService.stop(context)
+        AdhanAudioManager.stopLocalOnly()
         AdhkarAudioManager.stop()
-        context.getSystemService(NotificationManager::class.java)?.cancel(5100)
-        context.getSystemService(NotificationManager::class.java)?.cancel(5200)
+        context.getSystemService(NotificationManager::class.java)?.cancel(AdhanNotifier.NOTIF_ADHAN_ID)
+        context.getSystemService(NotificationManager::class.java)?.cancel(AdhanNotifier.NOTIF_ADHKAR_ID)
     }
 }
 
@@ -100,8 +126,12 @@ class AdhkarReminderReceiver : BroadcastReceiver() {
 class BootRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_TIME_CHANGED ||
-            action == Intent.ACTION_TIMEZONE_CHANGED
+        if (action == Intent.ACTION_BOOT_COMPLETED ||
+            action == "android.intent.action.QUICKBOOT_POWERON" ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
         ) {
             runCatching { AdhanAlarmScheduler.ensureChannelsAndSchedule(context) }
         }
@@ -109,8 +139,8 @@ class BootRescheduleReceiver : BroadcastReceiver() {
 }
 
 object AdhanNotifier {
-    private const val NOTIF_ADHAN_ID = 5100
-    private const val NOTIF_ADHKAR_ID = 5200
+    const val NOTIF_ADHAN_ID = 5100
+    const val NOTIF_ADHKAR_ID = 5200
 
     private var activeTts: TextToSpeech? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -150,9 +180,14 @@ object AdhanNotifier {
 
         val title = "حان الآن موعد أذان ${prayer.labelAr}"
         val body = "بصوت: ${voice.nameAr} • ${voice.mosqueOrCountryAr}"
+        val channelId = if (playRealAdhan) {
+            AdhanAlarmScheduler.CHANNEL_ADHAN_LIVE
+        } else {
+            AdhanAlarmScheduler.CHANNEL_ADHAN_FALLBACK
+        }
 
         if (hasNotificationPermission(context)) {
-            val notif = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_ADHAN)
+            val notif = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(body)
@@ -160,7 +195,6 @@ object AdhanNotifier {
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setSilent(playRealAdhan) // Avoid overlapping default beep over the real Sheikh Adhan MP3!
                 .setAutoCancel(true)
                 .setOngoing(playRealAdhan)
                 .setFullScreenIntent(fullScreenPendingIntent, true)
@@ -303,13 +337,28 @@ object AdhanNotifier {
     fun triggerTestAdhan(context: Context, nextPrayer: PrayerType) {
         val settings = PrayerPrefs.load(context)
         val voice = settings.voiceFor(nextPrayer)
-        postAdhanNotification(context, nextPrayer, playRealAdhan = false, settings = settings)
-        AdhanAudioManager.playVoice(
-            context = context.applicationContext,
-            voice = voice,
-            asAlarm = true
-        )
-        openFullScreenAdhan(context, nextPrayer)
+        val startedService = runCatching {
+            ContextCompat.startForegroundService(
+                context,
+                AdhanPlaybackService.createStartIntent(
+                    context = context,
+                    prayer = nextPrayer,
+                    voiceId = voice.id,
+                    playAudio = true,
+                    launchFullScreen = true
+                )
+            )
+            true
+        }.getOrDefault(false)
+        if (!startedService) {
+            postAdhanNotification(context, nextPrayer, playRealAdhan = false, settings = settings)
+            AdhanAudioManager.playVoice(
+                context = context.applicationContext,
+                voice = voice,
+                asAlarm = true
+            )
+            openFullScreenAdhan(context, nextPrayer)
+        }
     }
 
     fun triggerTestDhikr(context: Context) {

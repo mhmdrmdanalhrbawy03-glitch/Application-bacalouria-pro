@@ -216,6 +216,18 @@ object AdhanAudioManager {
     private var activeVoice: AdhanVoice? = null
     private var activeAsAlarm: Boolean = false
     private var activeOnError: ((String) -> Unit)? = null
+    private var activeOnFinished: (() -> Unit)? = null
+    private val bufferingTimeoutRunnable = Runnable {
+        if (_isBuffering.value && activePlayer != null) {
+            val nextUrl = currentFallbackQueue.firstOrNull()
+            val ctx = activeAppContext
+            if (nextUrl != null && ctx != null) {
+                currentFallbackQueue = currentFallbackQueue.drop(1)
+                startExoWithSource(ctx, nextUrl, activeAsAlarm)
+            }
+        }
+    }
+    private var activeAppContext: Context? = null
 
     private val _playingVoiceId = MutableStateFlow<String?>(null)
     val playingVoiceId: StateFlow<String?> = _playingVoiceId.asStateFlow()
@@ -314,22 +326,25 @@ object AdhanAudioManager {
         context: Context,
         voice: AdhanVoice,
         asAlarm: Boolean = false,
+        onFinished: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
         val appCtx = context.applicationContext
         runOnMain {
             if (!asAlarm && _playingVoiceId.value == voice.id && (activePlayer?.isPlaying == true || _isBuffering.value)) {
-                stopInternal()
+                stopInternal(notifyFinished = false, stopServiceCtx = appCtx)
                 return@runOnMain
             }
 
-            stopInternal()
+            stopInternal(notifyFinished = false, stopServiceCtx = null)
             _lastError.value = null
             _isBuffering.value = true
             _playingVoiceId.value = voice.id
             activeVoice = voice
             activeAsAlarm = asAlarm
             activeOnError = onError
+            activeOnFinished = onFinished
+            activeAppContext = appCtx
 
             // Ensure alarm stream isn't silent when a prayer alarm is actually sounding
             if (asAlarm) {
@@ -363,6 +378,7 @@ object AdhanAudioManager {
     }
 
     private fun startExoWithSource(appCtx: Context, sourceUri: String, asAlarm: Boolean) {
+        mainHandler.removeCallbacks(bufferingTimeoutRunnable)
         runCatching {
             val attrs = AudioAttributes.Builder()
                 .setUsage(if (asAlarm) C.USAGE_ALARM else C.USAGE_MEDIA)
@@ -374,24 +390,34 @@ object AdhanAudioManager {
                 exo.addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         when (playbackState) {
-                            Player.STATE_BUFFERING -> _isBuffering.value = true
+                            Player.STATE_BUFFERING -> {
+                                _isBuffering.value = true
+                                scheduleBufferingWatchdog(activeAsAlarm)
+                            }
                             Player.STATE_READY -> {
+                                mainHandler.removeCallbacks(bufferingTimeoutRunnable)
                                 _isBuffering.value = false
                                 _lastError.value = null
                             }
-                            Player.STATE_ENDED -> stopInternal()
+                            Player.STATE_ENDED -> {
+                                val finishedCb = activeOnFinished
+                                stopInternal(notifyFinished = false, stopServiceCtx = null)
+                                finishedCb?.invoke()
+                            }
                             Player.STATE_IDLE -> Unit
                         }
                     }
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         if (isPlaying) {
+                            mainHandler.removeCallbacks(bufferingTimeoutRunnable)
                             _isBuffering.value = false
                             _lastError.value = null
                         }
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
+                        mainHandler.removeCallbacks(bufferingTimeoutRunnable)
                         val nextUrl = currentFallbackQueue.firstOrNull()
                         if (nextUrl != null) {
                             currentFallbackQueue = currentFallbackQueue.drop(1)
@@ -410,7 +436,9 @@ object AdhanAudioManager {
             player.volume = 1f
             player.prepare()
             player.play()
+            scheduleBufferingWatchdog(asAlarm)
         }.onFailure {
+            mainHandler.removeCallbacks(bufferingTimeoutRunnable)
             val nextUrl = currentFallbackQueue.firstOrNull()
             if (nextUrl != null) {
                 currentFallbackQueue = currentFallbackQueue.drop(1)
@@ -422,7 +450,16 @@ object AdhanAudioManager {
         }
     }
 
+    private fun scheduleBufferingWatchdog(asAlarm: Boolean) {
+        mainHandler.removeCallbacks(bufferingTimeoutRunnable)
+        if (currentFallbackQueue.isNotEmpty()) {
+            // Advance faster during real alarms so a slow/blocked host never leaves Adhan silent
+            mainHandler.postDelayed(bufferingTimeoutRunnable, if (asAlarm) 8_000L else 11_000L)
+        }
+    }
+
     private fun handleTotalFailure(appCtx: Context, asAlarm: Boolean, onError: (String) -> Unit) {
+        mainHandler.removeCallbacks(bufferingTimeoutRunnable)
         val msg = "تعذّر تشغيل صوت الأذان حالياً. تأكد من اتصال الإنترنت أو نزّل صوت المؤذن للعمل بدون نت."
         releaseExoOnly()
         _isBuffering.value = false
@@ -452,7 +489,12 @@ object AdhanAudioManager {
     }
 
     fun stop() {
-        runOnMain { stopInternal() }
+        val ctx = activeAppContext
+        runOnMain { stopInternal(notifyFinished = false, stopServiceCtx = ctx) }
+    }
+
+    fun stopLocalOnly() {
+        runOnMain { stopInternal(notifyFinished = false, stopServiceCtx = null) }
     }
 
     private fun releaseExoOnly() {
@@ -461,15 +503,23 @@ object AdhanAudioManager {
         activePlayer = null
     }
 
-    private fun stopInternal() {
+    private fun stopInternal(notifyFinished: Boolean, stopServiceCtx: Context?) {
+        mainHandler.removeCallbacks(bufferingTimeoutRunnable)
+        val finishedCb = if (notifyFinished) activeOnFinished else null
         releaseExoOnly()
         runCatching { fallbackRingtone?.stop() }
         fallbackRingtone = null
         currentFallbackQueue = emptyList()
         activeVoice = null
         activeOnError = null
+        activeOnFinished = null
         _isBuffering.value = false
         _playingVoiceId.value = null
+        if (stopServiceCtx != null && AdhanPlaybackService.isRunning) {
+            AdhanPlaybackService.stop(stopServiceCtx)
+        }
+        activeAppContext = null
+        finishedCb?.invoke()
     }
 
     private fun runOnMain(block: () -> Unit) {

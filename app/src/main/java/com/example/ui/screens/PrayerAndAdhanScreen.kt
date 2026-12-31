@@ -140,6 +140,7 @@ fun PrayerAndAdhanScreen(
     var hasNotifPermission by remember { mutableStateOf(AdhanNotifier.hasNotificationPermission(context)) }
     var fullScreenReady by remember { mutableStateOf(AdhanAlarmScheduler.canUseFullScreenIntent(context)) }
     var exactAlarmReady by remember { mutableStateOf(AdhanAlarmScheduler.canScheduleExactAlarms(context)) }
+    var batteryReady by remember { mutableStateOf(AdhanAlarmScheduler.isIgnoringBatteryOptimizations(context)) }
     val playingVoiceId by AdhanAudioManager.playingVoiceId.collectAsState()
     val adhanBuffering by AdhanAudioManager.isBuffering.collectAsState()
     val adhanLastError by AdhanAudioManager.lastError.collectAsState()
@@ -150,6 +151,7 @@ fun PrayerAndAdhanScreen(
                 hasNotifPermission = AdhanNotifier.hasNotificationPermission(context)
                 fullScreenReady = AdhanAlarmScheduler.canUseFullScreenIntent(context)
                 exactAlarmReady = AdhanAlarmScheduler.canScheduleExactAlarms(context)
+                batteryReady = AdhanAlarmScheduler.isIgnoringBatteryOptimizations(context)
                 resumeTick = System.currentTimeMillis()
                 AdhanAlarmScheduler.rescheduleAll(context)
             }
@@ -392,7 +394,7 @@ fun PrayerAndAdhanScreen(
 
             // 2. Full-Screen Lock-Screen Adhan Readiness Card
             item {
-                val allReady = hasNotifPermission && fullScreenReady && exactAlarmReady
+                val allReady = hasNotifPermission && fullScreenReady && exactAlarmReady && batteryReady
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = if (allReady) SuccessGreen.copy(alpha = 0.1f) else Amber500.copy(alpha = 0.14f),
@@ -414,7 +416,7 @@ fun PrayerAndAdhanScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = if (allReady) "سيضيء الهاتف وتظهر شاشة الأذان وتصلك الأذكار في مواعيدها تلقائياً." else "فعّل الأذونات التالية ليصلك الأذان والأذكار بدون تأخير.",
+                                    text = if (allReady) "سيضيء الهاتف وتظهر شاشة الأذان وتصلك الأذكار في مواعيدها تلقائياً." else "فعّل الأذونات التالية ليصلك الأذان والأذكار بدون تأخير أو إيقاف من النظام.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -447,6 +449,16 @@ fun PrayerAndAdhanScreen(
                                 modifier = Modifier.fillMaxWidth().testTag("grant_exact_alarm_btn")
                             ) {
                                 Text("تفعيل دقة موعد المنبه (في الثانية تماماً)", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (!batteryReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            OutlinedButton(
+                                onClick = { AdhanAlarmScheduler.openBatteryOptimizationSettings(context) },
+                                border = BorderStroke(1.dp, Teal600),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Teal600),
+                                modifier = Modifier.fillMaxWidth().testTag("grant_battery_exempt_btn")
+                            ) {
+                                Text("استثناء التطبيق من تحسين البطارية (مهم للخلفية)", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -801,6 +813,24 @@ fun PrayerAndAdhanScreen(
                                 if (isTestPlaying) "إيقاف الأذان الآن" else "تجربة شاشة الأذان الكاملة",
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                AdhanAlarmScheduler.scheduleTestAdhanInSeconds(context, nextPrayerStatic.type, delaySeconds = 5)
+                                onFeedback("تم ضبط اختبار منبه الأذان بعد 5 ثوانٍ — أغلق الشاشة أو اخرج من التطبيق للتجربة!")
+                            },
+                            border = BorderStroke(1.dp, Teal600.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Teal600),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("test_delayed_adhan_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("اختبار الأذان في الخلفية بعد 5 ثوانٍ", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

@@ -88,36 +88,25 @@ import java.util.Locale
  */
 class AdhanFullScreenActivity : ComponentActivity() {
 
+    private val currentPrayerState = androidx.compose.runtime.mutableStateOf(PrayerType.FAJR)
+    private val currentVoiceState = androidx.compose.runtime.mutableStateOf(AdhanVoices.all.first())
+    private val currentCityLabelState = androidx.compose.runtime.mutableStateOf("")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableWakeOverLockScreen()
         enableEdgeToEdge()
-
-        val prayerKey = intent?.getStringExtra(EXTRA_PRAYER_KEY)
-        val prayer = PrayerType.entries.firstOrNull { it.key == prayerKey } ?: PrayerType.FAJR
-        val autoPlay = intent?.getBooleanExtra(EXTRA_AUTO_PLAY, true) ?: true
-        val settings = PrayerPrefs.load(this)
-        val voice = intent?.getStringExtra(EXTRA_VOICE_ID)
-            ?.takeIf { it.isNotBlank() }
-            ?.let { AdhanVoices.byId(it) }
-            ?: settings.voiceFor(prayer)
-
-        if (autoPlay && AdhanAudioManager.playingVoiceId.value != voice.id) {
-            AdhanAudioManager.playVoice(
-                context = applicationContext,
-                voice = voice,
-                asAlarm = true
-            )
-        }
+        applyAdhanIntent(intent)
 
         setContent {
             ManarAcademyTheme(darkTheme = true) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     AdhanFullScreenContent(
-                        prayer = prayer,
-                        voice = voice,
-                        cityLabel = settings.locationLabelAr,
+                        prayer = currentPrayerState.value,
+                        voice = currentVoiceState.value,
+                        cityLabel = currentCityLabelState.value,
                         onStop = {
+                            AdhanPlaybackService.stop(this)
                             AdhanAudioManager.stop()
                             cancelAdhanNotification()
                             finish()
@@ -136,6 +125,36 @@ class AdhanFullScreenActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyAdhanIntent(intent)
+    }
+
+    private fun applyAdhanIntent(targetIntent: Intent?) {
+        val prayerKey = targetIntent?.getStringExtra(EXTRA_PRAYER_KEY)
+        val prayer = PrayerType.entries.firstOrNull { it.key == prayerKey } ?: PrayerType.FAJR
+        val autoPlay = targetIntent?.getBooleanExtra(EXTRA_AUTO_PLAY, true) ?: true
+        val settings = PrayerPrefs.load(this)
+        val voice = targetIntent?.getStringExtra(EXTRA_VOICE_ID)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { AdhanVoices.byId(it) }
+            ?: settings.voiceFor(prayer)
+
+        currentPrayerState.value = prayer
+        currentVoiceState.value = voice
+        currentCityLabelState.value = settings.locationLabelAr
+
+        val alreadyPlayingSame = AdhanAudioManager.playingVoiceId.value == voice.id
+        if (autoPlay && !alreadyPlayingSame) {
+            AdhanAudioManager.playVoice(
+                context = applicationContext,
+                voice = voice,
+                asAlarm = true
+            )
         }
     }
 
