@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LiveTv
@@ -178,7 +179,8 @@ fun HomeScreen(
     onOpenLessons: () -> Unit = {},
     onOpenLibraryTab: (Int) -> Unit = {},
     onOpenToolsTab: (Int) -> Unit = {},
-    onOpenSacredMonths: (Int) -> Unit = {}
+    onOpenSacredMonths: (Int) -> Unit = {},
+    onOpenForum: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -898,8 +900,40 @@ fun HomeScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text("المساعد القرآني الذكي", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Amber500)
-                            Text("اسأل في التفسير والتجويد والأحكام أو أنشئ اختباراً سريعاً", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+                            Text("اسأل في التفسير والفقه والتجويد والأدعية أو أنشئ اختباراً (Gemini المجاني)", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
                         }
+                    }
+                }
+            }
+        }
+
+        // 7b. Religious Forum & Ask the Sheikh Banner
+        item {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                onClick = onOpenForum,
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, Teal600.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 860.dp)
+                    .padding(horizontal = 16.dp)
+                    .testTag("home_forum_card")
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(shape = CircleShape, color = Teal600.copy(alpha = 0.16f), modifier = Modifier.size(48.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Forum, contentDescription = null, tint = Teal600, modifier = Modifier.size(25.dp))
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("المنتدى الديني واسأل الشيخ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("اطرح سؤالك الشرعي بسرية أو باسمك ليجيب عليه الشيخ المعتمد مع الأدلة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

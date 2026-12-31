@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Summarize
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -423,6 +425,8 @@ fun AiAssistantScreen(
                         placeholder = {
                             Text(
                                 text = when (selectedMode) {
+                                    AiMode.FIQH -> "اسأل مسألة فقهية في الصلاة أو الصيام أو الزكاة..."
+                                    AiMode.ADAB_DUA -> "اطلب دعاءً مأثوراً أو نصيحة في التزكية والآداب..."
                                     AiMode.QUIZ -> "اكتب اسم السورة أو الحكم..."
                                     AiMode.SUMMARIZER -> "اسأل عن أي حكم تجويد..."
                                     AiMode.PLANNER -> "اكتب ما تريد حفظه وعدد الأيام..."
@@ -489,7 +493,9 @@ private fun AiWelcomeView(
     val starters = remember(isStaff) {
         buildList {
             add(Triple(AiMode.TUTOR, "تفسير آية الكرسي وتدبرها", "فسّر لي آية الكرسي مع لطائف تدبرية مبسطة"))
+            add(Triple(AiMode.FIQH, "حكم الجمع بين الصلاتين في السفر", "وضّح لي شروط قصر وجمع الصلاة للمسافر بأدلة مبسطة"))
             add(Triple(AiMode.SUMMARIZER, "أحكام النون الساكنة والتنوين", "اشرح أحكام النون الساكنة والتنوين بأمثلة من المصحف"))
+            add(Triple(AiMode.ADAB_DUA, "أدعية تفريج الهم والسكينة", "اذكر لي أدعية مأثورة من القرآن والسنة لتفريج الهم"))
             add(Triple(AiMode.QUIZ, "اختبار سريع في التجويد", "أحكام التجويد الأساسية والسور القصار"))
             add(Triple(AiMode.PLANNER, "خطة حفظ جزء عمّ", "ضع لي خطة عملية لحفظ جزء عمّ في أسبوعين مع المراجعة"))
             if (isStaff) {
@@ -849,7 +855,9 @@ private fun AiQuizCard(quiz: AiQuizPayload) {
 
 private fun modeIcon(mode: AiMode): ImageVector = when (mode) {
     AiMode.TUTOR -> Icons.Rounded.School
+    AiMode.FIQH -> Icons.Rounded.Balance
     AiMode.SUMMARIZER -> Icons.Rounded.Summarize
+    AiMode.ADAB_DUA -> Icons.Rounded.VolunteerActivism
     AiMode.QUIZ -> Icons.Rounded.Quiz
     AiMode.PLANNER -> Icons.Rounded.CalendarMonth
     AiMode.ADMIN -> Icons.Rounded.EditNote

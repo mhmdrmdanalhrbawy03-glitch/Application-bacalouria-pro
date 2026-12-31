@@ -133,7 +133,9 @@ import com.example.ui.components.AnimatedNavIcon
 import com.example.ui.components.UpdateCenterSheet
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.IslamicLibraryScreen
+import com.example.data.ForumRepository
 import com.example.ui.screens.IslamicToolsScreen
+import com.example.ui.screens.ReligiousForumScreen
 import com.example.ui.screens.PrayerAndAdhanScreen
 import com.example.ui.screens.QiblaCompassScreen
 import com.example.ui.screens.SacredMonthsScreen
@@ -444,9 +446,14 @@ private fun AcademyMainContent(
     var previousTabBeforeTools by remember { mutableIntStateOf(0) }
     var previousTabBeforeAccount by remember { mutableIntStateOf(0) }
     var previousTabBeforeSacred by remember { mutableIntStateOf(0) }
+    var previousTabBeforeForum by remember { mutableIntStateOf(0) }
     var sacredInitialSeasonIndex by remember { mutableIntStateOf(0) }
     var coursesInitialSubTab by remember { mutableIntStateOf(0) }
     var initialQuranSurah by remember { mutableStateOf<Int?>(null) }
+    val forumRepository = remember(context) {
+        val dbId = context.getString(R.string.firestore_database_id)
+        ForumRepository(FirebaseFirestore.getInstance(dbId))
+    }
 
     // If a user is demoted from Admin to Student live, immediately exit the Control Panel
     LaunchedEffect(isStaff) {
@@ -682,6 +689,10 @@ private fun AcademyMainContent(
                                         if (currentTab != 13) previousTabBeforeSacred = currentTab
                                         sacredInitialSeasonIndex = idx
                                         currentTab = 13
+                                    },
+                                    onOpenForum = {
+                                        if (currentTab != 14) previousTabBeforeForum = currentTab
+                                        currentTab = 14
                                     }
                                 )
 
@@ -930,6 +941,22 @@ private fun AcademyMainContent(
                                         if (currentTab != 5) previousTabBeforeAi = currentTab
                                         currentTab = 5
                                         aiViewModel.sendMessage(prompt, null)
+                                    },
+                                    onFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
+                                )
+
+                                14 -> ReligiousForumScreen(
+                                    repo = forumRepository,
+                                    currentUserId = currentUserId,
+                                    userDisplayName = displayName,
+                                    isStaff = isStaff,
+                                    onBack = { currentTab = previousTabBeforeForum.takeIf { it != 14 } ?: 0 },
+                                    onAskAiFiqh = { title, details ->
+                                        previousTabBeforeAi = 14
+                                        currentTab = 5
+                                        aiViewModel.askFiqhQuestion(title, details)
                                     },
                                     onFeedback = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }

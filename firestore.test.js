@@ -420,3 +420,157 @@ test("ExamResults stay private per student and visible to owner/admin staff", as
   await assertSucceeds(adminDb.collection("users").doc(STUDENT_UID).collection("examResults").get());
   await assertFails(otherDb.collection("users").doc(STUDENT_UID).collection("examResults").get());
 });
+
+test("Religious Forum: auth required, anti-spoofing, helpful votes, verified Sheikh answers, and moderation", async () => {
+  await seedUsers("admin", false);
+  const ts = pastDate();
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+  const ownerDb = ownerCtx().firestore();
+  const adminDb = userCtx(ADMIN_UID, ADMIN_EMAIL).firestore();
+  const studentDb = userCtx(STUDENT_UID, STUDENT_EMAIL).firestore();
+  const otherDb = userCtx(OTHER_UID, OTHER_EMAIL).firestore();
+  const questionsRef = (db) => db.collection("academy").doc("main").collection("forumQuestions");
+
+  // Unauthenticated read/write denied
+  await assertFails(questionsRef(anonDb).get());
+  await assertFails(questionsRef(anonDb).doc("q1").collection("replies").get());
+
+  // Student spoofing pinned / sheikhAnswered / status='answered' is denied
+  await assertFails(
+    questionsRef(studentDb).doc("q_spoof").set({
+      userId: STUDENT_UID,
+      authorName: "طالب",
+      anonymousAsk: false,
+      category: "الصلاة",
+      title: "سؤال مزور",
+      body: "هذا نص سؤال تجريبي طويل بما يكفي للاختبار",
+      status: "answered",
+      answersCount: 0,
+      sheikhAnswered: true,
+      helpfulCount: 0,
+      pinned: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Student posts valid question
+  await assertSucceeds(
+    questionsRef(studentDb).doc("q1").set({
+      userId: STUDENT_UID,
+      authorName: "سائل مجهول",
+      anonymousAsk: true,
+      category: "الصيام",
+      title: "حكم السفر في رمضان",
+      body: "ما هو حكم الفطر للمسافر في رمضان وكم المسافة المعتبرة شرعاً؟",
+      status: "pending",
+      answersCount: 0,
+      sheikhAnswered: false,
+      helpfulCount: 0,
+      pinned: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Other student CAN read question & increment helpfulCount by +1 only
+  await assertSucceeds(questionsRef(otherDb).doc("q1").get());
+  await assertSucceeds(
+    questionsRef(otherDb).doc("q1").update({
+      helpfulCount: 1,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Other student CANNOT tamper title/body/status/pinned or delete question
+  await assertFails(
+    questionsRef(otherDb).doc("q1").update({
+      title: "تم التلاعب",
+      updatedAt: pastDate(),
+    })
+  );
+  await assertFails(
+    questionsRef(otherDb).doc("q1").update({
+      pinned: true,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertFails(questionsRef(otherDb).doc("q1").delete());
+
+  // Non-staff CANNOT spoof verified Sheikh reply or authorRole='sheikh'
+  await assertFails(
+    questionsRef(otherDb).doc("q1").collection("replies").doc("r_spoof").set({
+      userId: OTHER_UID,
+      questionId: "q1",
+      authorName: "شيخ مزيف",
+      authorRole: "sheikh",
+      body: "جواب مزيف غير موثق من عضو عادي",
+      citation: "",
+      verifiedSheikh: true,
+      helpfulCount: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Regular member CAN post a community reply and increment answersCount by +1
+  const memberBatch = otherDb.batch();
+  memberBatch.set(questionsRef(otherDb).doc("q1").collection("replies").doc("r_mem"), {
+    userId: OTHER_UID,
+    questionId: "q1",
+    authorName: "عضو مجتمع",
+    authorRole: "member",
+    body: "جزاكم الله خيراً سؤال مهم ننتظر فيه رد الشيخ.",
+    citation: "",
+    verifiedSheikh: false,
+    helpfulCount: 0,
+    createdAt: ts,
+    updatedAt: ts,
+  });
+  memberBatch.update(questionsRef(otherDb).doc("q1"), {
+    answersCount: 1,
+    updatedAt: pastDate(),
+  });
+  await assertSucceeds(memberBatch.commit());
+
+  // Staff (Admin/Sheikh) posts verified Sheikh reply + marks question answered
+  const sheikhBatch = adminDb.batch();
+  sheikhBatch.set(questionsRef(adminDb).doc("q1").collection("replies").doc("r_sheikh"), {
+    userId: ADMIN_UID,
+    questionId: "q1",
+    authorName: "فضيلة الشيخ",
+    authorRole: "sheikh",
+    body: "يجوز الفطر للمسافر سفراً طويلاً مع وجوب قضاء الأيام بعد رمضان.",
+    citation: "سورة البقرة: 185",
+    verifiedSheikh: true,
+    helpfulCount: 0,
+    createdAt: ts,
+    updatedAt: ts,
+  });
+  sheikhBatch.update(questionsRef(adminDb).doc("q1"), {
+    answersCount: 2,
+    status: "answered",
+    sheikhAnswered: true,
+    updatedAt: pastDate(),
+  });
+  await assertSucceeds(sheikhBatch.commit());
+
+  // Student CAN upvote Sheikh reply by +1 only
+  await assertSucceeds(
+    questionsRef(studentDb).doc("q1").collection("replies").doc("r_sheikh").update({
+      helpfulCount: 1,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Owner CAN pin/unpin and moderate (delete inappropriate replies/questions)
+  await assertSucceeds(
+    questionsRef(ownerDb).doc("q1").update({
+      pinned: true,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(questionsRef(ownerDb).doc("q1").collection("replies").doc("r_mem").delete());
+  await assertSucceeds(questionsRef(ownerDb).doc("q1").delete());
+});
+

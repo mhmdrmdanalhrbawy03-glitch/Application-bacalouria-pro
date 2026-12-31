@@ -4,6 +4,8 @@
   "roles": ["owner", "admin", "student"],
   "collections": {
     "academy/main": "Shared academy branding, teachers, courses, videos, materials, gallery, exams, accessCodes (exact-ID lookup), and appUpdates/config (owner-only write)",
+    "academy/main/forumQuestions/{questionId}": "Authenticated Religious Q&A & Fatwa Forum questions with optional anonymous display, staff pinning/moderation, and Sheikh answered status",
+    "academy/main/forumQuestions/{questionId}/replies/{replyId}": "Forum replies with anti-spoofing rule enforcing verifiedSheikh/sheikh role strictly to staff",
     "users/{userId}": "User profile, role ('owner' | 'admin' | 'student'), disabled flag, owner-only listing and role management",
     "users/{userId}/enrollments/{courseId}": "Immutable student course unlock records",
     "users/{userId}/examResults/{resultId}": "Immutable student exam result records"

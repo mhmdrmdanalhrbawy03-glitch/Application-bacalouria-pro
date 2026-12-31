@@ -266,6 +266,35 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidForumQuestion(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.anonymousAsk is bool &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 10 && data.body.size() <= 2000 &&
+        data.status is string && data.status in ['pending', 'answered'] &&
+        data.answersCount is int && data.answersCount >= 0 && data.answersCount <= 100000 &&
+        data.sheikhAnswered is bool &&
+        data.helpfulCount is int && data.helpfulCount >= 0 && data.helpfulCount <= 1000000 &&
+        data.pinned is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidForumReply(data, questionId) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.questionId is string && data.questionId == questionId &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.authorRole is string && data.authorRole in ['sheikh', 'member'] &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 3000 &&
+        isOptionalString(data, 'citation', 300) &&
+        data.verifiedSheikh is bool &&
+        data.helpfulCount is int && data.helpfulCount >= 0 && data.helpfulCount <= 1000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // --- Shared Academy Platform Space (/academy/main) ---
     match /academy/{academyId} {
       allow get: if isSignedIn() && academyId == 'main';
@@ -494,6 +523,80 @@ service cloud.firestore {
             'updatedAt'
           ]);
         allow delete: if isPlatformOwner() && academyId == 'main' && configId == 'config';
+      }
+
+      // Religious Q&A & Fatwa Forum — authenticated community questions with verified Sheikh/Staff replies
+      match /forumQuestions/{questionId} {
+        allow get: if isSignedIn() && academyId == 'main' && isValidId(questionId);
+        allow list: if isSignedIn() && academyId == 'main';
+        allow create: if isSignedIn() && academyId == 'main' && isValidId(questionId) &&
+          incoming().keys().hasAll([
+            'userId', 'authorName', 'anonymousAsk', 'category', 'title', 'body',
+            'status', 'answersCount', 'sheikhAnswered', 'helpfulCount', 'pinned',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'authorName', 'anonymousAsk', 'category', 'title', 'body',
+            'status', 'answersCount', 'sheikhAnswered', 'helpfulCount', 'pinned',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().userId == request.auth.uid &&
+          incoming().status == 'pending' &&
+          incoming().answersCount == 0 &&
+          incoming().sheikhAnswered == false &&
+          incoming().helpfulCount == 0 &&
+          incoming().pinned == false &&
+          isValidForumQuestion(incoming());
+        allow update: if isSignedIn() && academyId == 'main' && isValidId(questionId) &&
+          isValidForumQuestion(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt && (
+            // Staff moderation / Sheikh answer status updates
+            (isStaff() &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'answersCount', 'sheikhAnswered', 'pinned', 'helpfulCount', 'updatedAt'
+              ]))
+            ||
+            // Any signed-in member may increment helpfulCount by +1 only
+            (incoming().helpfulCount == existing().helpfulCount + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount', 'updatedAt']))
+            ||
+            // Any signed-in member may increment answersCount by +1 when posting a community reply
+            (incoming().answersCount == existing().answersCount + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['answersCount', 'updatedAt']))
+          );
+        allow delete: if academyId == 'main' && isValidId(questionId) &&
+          (isStaff() || (isSignedIn() && existing().userId == request.auth.uid));
+
+        match /replies/{replyId} {
+          allow get: if isSignedIn() && academyId == 'main' && isValidId(questionId) && isValidId(replyId);
+          allow list: if isSignedIn() && academyId == 'main' && isValidId(questionId);
+          allow create: if isSignedIn() && academyId == 'main' && isValidId(questionId) && isValidId(replyId) &&
+            incoming().keys().hasAll([
+              'userId', 'questionId', 'authorName', 'authorRole', 'body',
+              'citation', 'verifiedSheikh', 'helpfulCount', 'createdAt', 'updatedAt'
+            ]) &&
+            incoming().keys().hasOnly([
+              'userId', 'questionId', 'authorName', 'authorRole', 'body',
+              'citation', 'verifiedSheikh', 'helpfulCount', 'createdAt', 'updatedAt'
+            ]) &&
+            incoming().userId == request.auth.uid &&
+            incoming().helpfulCount == 0 &&
+            (
+              (isStaff() && incoming().authorRole in ['sheikh', 'member']) ||
+              (!isStaff() && incoming().authorRole == 'member' && incoming().verifiedSheikh == false)
+            ) &&
+            isValidForumReply(incoming(), questionId);
+          allow update: if isSignedIn() && academyId == 'main' && isValidId(questionId) && isValidId(replyId) &&
+            isValidForumReply(incoming(), questionId) &&
+            incoming().userId == existing().userId &&
+            incoming().questionId == existing().questionId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().helpfulCount == existing().helpfulCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount', 'updatedAt']);
+          allow delete: if academyId == 'main' && isValidId(questionId) && isValidId(replyId) &&
+            (isStaff() || (isSignedIn() && existing().userId == request.auth.uid));
+        }
       }
     }
 

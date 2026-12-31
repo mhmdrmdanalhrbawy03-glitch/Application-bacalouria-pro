@@ -36,10 +36,12 @@ enum class AiMode(
     val staffOnly: Boolean = false
 ) {
     TUTOR("tutor", "تفسير وتدبر", "معاني الآيات وتدبّرها بأسلوب ميسّر"),
+    FIQH("fiqh", "فقه وفتاوى", "شرح الأحكام والأدلة (تعليمي — ليس فتوى رسمية)"),
     SUMMARIZER("summarizer", "أحكام التجويد", "شرح مبسط مع أمثلة من المصحف"),
-    QUIZ("quiz", "صانع اختبار", "اختبارات تجويد وعلوم قرآن فورية"),
+    ADAB_DUA("dua", "دعاء وتزكية", "أدعية مأثورة ونصائح إيمانية للطمأنينة"),
+    QUIZ("quiz", "صانع اختبار", "اختبارات تجويد وفقه وعلوم قرآن فورية"),
     PLANNER("planner", "خطة حفظ", "جدول عملي لحفظ ومراجعة السور"),
-    ADMIN("admin", "مساعد الإدارة", "صياغة دورات وإعلانات وأسئلة قرآنية", staffOnly = true)
+    ADMIN("admin", "مساعد الإدارة", "صياغة دورات وإعلانات وردود إرشادية", staffOnly = true)
 }
 
 sealed interface AiConnectionState {
@@ -172,6 +174,18 @@ class AiAssistantViewModel : ViewModel() {
     fun askAboutAyah(surahName: String, ayahNumber: Int, ayahText: String) {
         _selectedMode.value = AiMode.TUTOR
         val prompt = "فسّر لي قوله تعالى من $surahName (آية $ayahNumber): ﴿$ayahText﴾ مع المعنى الميسّر وأبرز اللطائف التدبرية وحكم تجويدي واحد فيها."
+        if (_isGenerating.value) stopGeneration()
+        sendMessage(prompt, null)
+    }
+
+    fun askFiqhQuestion(title: String, details: String) {
+        _selectedMode.value = AiMode.FIQH
+        val prompt = buildString {
+            appendLine("أجبني بإيجاز تعليمي منظم مع الأدلة المعتبرة حول هذا السؤال الفقهي:")
+            appendLine("العنوان: $title")
+            if (details.isNotBlank()) appendLine("التفاصيل: $details")
+            append("مع ذكر تنبيه لطيف بأن الفتوى الخاصة تُؤخذ من الشيخ المعتمد في المنتدى الديني.")
+        }
         if (_isGenerating.value) stopGeneration()
         sendMessage(prompt, null)
     }
@@ -316,10 +330,12 @@ class AiAssistantViewModel : ViewModel() {
         attachedImage: Bitmap?
     ) {
         val modeDirective = when (mode) {
-            AiMode.TUTOR -> "[وضع التفسير والتدبر]"
-            AiMode.SUMMARIZER -> "[وضع أحكام التجويد مع أمثلة من المصحف]"
-            AiMode.PLANNER -> "[وضع خطة الحفظ والمراجعة بجدول يومي عملي]"
-            AiMode.ADMIN -> "[وضع صياغة محتوى ومنشورات إسلامية راقية]"
+            AiMode.TUTOR -> "[وضع التفسير والتدبر: ابدأ بالخلاصة ثم المعنى الميسّر ثم اللطائف التدبرية ثم فائدة عملية]"
+            AiMode.FIQH -> "[وضع الفقه والشرح التعليمي: ابدأ بالحكم العام، ثم الأدلة الموثقة، ثم الخلاف المعتبر إن وجد، ثم خطوة عملية وتذكير بمراجعة الشيخ]"
+            AiMode.SUMMARIZER -> "[وضع أحكام التجويد: عرّف القاعدة واذكر حروفها مع أمثلة قرآنية دقيقة وطريقة النطق]"
+            AiMode.ADAB_DUA -> "[وضع الدعاء والتزكية: اذكر أدعية مأثورة من القرآن والسنة وكلمات إيمانية دافئة للطمأنينة]"
+            AiMode.PLANNER -> "[وضع خطة الحفظ والمراجعة: ضع جدولاً يومياً واضحاً بالأجزاء أو الصفحات مع نصيحة للتثبيت]"
+            AiMode.ADMIN -> "[وضع صياغة محتوى إسلامي راقٍ ومنظم جاهز للنشر أو الرد الإرشادي]"
             AiMode.QUIZ -> "[وضع المراجعة التفاعلية]"
         }
         val needsContext = listOf("دور", "كورس", "قارئ", "شيخ", "مشايخ", "منص", "كتاب", "ملف", "اختبار", "فيديو", "معلم")
