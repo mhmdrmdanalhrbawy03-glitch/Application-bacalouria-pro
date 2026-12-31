@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
@@ -84,7 +84,7 @@ import com.example.ui.theme.Teal600
 fun SacredMonthsScreen(
     initialSeasonIndex: Int = 0,
     onBack: () -> Unit,
-    onAskAi: (String) -> Unit,
+    onOpenForum: () -> Unit,
     onFeedback: (String) -> Unit
 ) {
     BackHandler { onBack() }
@@ -418,18 +418,16 @@ fun SacredMonthsScreen(
                     }
                 }
 
-                // Ask AI about this season
+                // Ask Sheikh about this season
                 Button(
-                    onClick = {
-                        onAskAi("اشرح لي فضائل ${season.titleAr} بالتفصيل وما هي أفضل خطة عملية للعبادة والطاعة فيه؟")
-                    },
+                    onClick = onOpenForum,
                     colors = ButtonDefaults.buttonColors(containerColor = Sapphire800, contentColor = Amber500),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(54.dp)
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("اسأل المساعد الذكي عن ${season.shortTitleAr}", fontWeight = FontWeight.Bold)
+                    Text("اسأل الشيخ عن ${season.shortTitleAr}", fontWeight = FontWeight.Bold)
                 }
             }
         }

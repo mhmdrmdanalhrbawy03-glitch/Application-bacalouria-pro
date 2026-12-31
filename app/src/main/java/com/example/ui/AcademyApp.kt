@@ -36,8 +36,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -117,12 +115,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
-import com.example.ai.AcademyAiContext
-import com.example.ai.AiAssistantViewModel
 import com.example.data.GitHubAutoUpdateChecker
 import com.example.data.GitHubUpdateCheckResult
+import com.example.prayer.NotificationDeepLinkBus
 import com.example.ui.screens.AdhkarAndTasbihScreen
-import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.QuranMushafScreen
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -413,35 +409,10 @@ private fun AcademyMainContent(
         is GitHubUpdateCheckResult.Error -> gh.message
     }
 
-    // AI Assistant ViewModel kept alive across tab switches
-    val aiViewModel: AiAssistantViewModel = viewModel(key = "ai_$currentUserId")
-    val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
-    val aiSelectedMode by aiViewModel.selectedMode.collectAsStateWithLifecycle()
-    val aiIsGenerating by aiViewModel.isGenerating.collectAsStateWithLifecycle()
-    val aiStatusMessage by aiViewModel.statusMessage.collectAsStateWithLifecycle()
-    val aiConnectionState by aiViewModel.connectionState.collectAsStateWithLifecycle()
-    val aiIsTestingConnection by aiViewModel.isTestingConnection.collectAsStateWithLifecycle()
-
-    LaunchedEffect(profile, courses, teachers, videos, materials, exams, userRole, displayName) {
-        aiViewModel.updateAcademyContext(
-            AcademyAiContext(
-                academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن",
-                userRole = userRole,
-                userName = displayName,
-                courses = courses,
-                teachers = teachers,
-                videos = videos,
-                materials = materials,
-                exams = exams
-            )
-        )
-    }
-
     var previewMandatoryUpdate by remember { mutableStateOf(false) }
 
     val destinations = if (isStaff) staffDestinations else studentDestinations
     var currentTab by remember { mutableIntStateOf(0) }
-    var previousTabBeforeAi by remember { mutableIntStateOf(0) }
     var previousTabBeforeQibla by remember { mutableIntStateOf(0) }
     var libraryInitialTab by remember { mutableIntStateOf(0) }
     var toolsInitialTab by remember { mutableIntStateOf(0) }
@@ -453,6 +424,21 @@ private fun AcademyMainContent(
     var sacredInitialSeasonIndex by remember { mutableIntStateOf(0) }
     var coursesInitialSubTab by remember { mutableIntStateOf(0) }
     var initialQuranSurah by remember { mutableStateOf<Int?>(null) }
+    var initialAdhkarCategory by remember { mutableStateOf<String?>(null) }
+
+    // Route notification deep-links immediately (Morning/Evening/Sleep Adhkar, Friday Surah Al-Kahf, Pre-Adhan)
+    val pendingDeepLink by NotificationDeepLinkBus.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingDeepLink) {
+        val link = pendingDeepLink ?: return@LaunchedEffect
+        if (link.surahNumber != null) {
+            initialQuranSurah = link.surahNumber
+        }
+        if (!link.adhkarCategory.isNullOrBlank()) {
+            initialAdhkarCategory = link.adhkarCategory
+        }
+        currentTab = link.tabIndex
+        NotificationDeepLinkBus.consume()
+    }
     val forumRepository = remember(context) {
         val dbId = context.getString(R.string.firestore_database_id)
         ForumRepository(FirebaseFirestore.getInstance(dbId))
@@ -491,7 +477,7 @@ private fun AcademyMainContent(
                 minRequiredVersionCode = BuildConfig.VERSION_CODE.toLong() + 1L,
                 latestVersionName = "2.0.0",
                 title = "تحديث إجباري جديد",
-                releaseNotes = "تحسينات شاملة في تلاوة المصحف والأذان والأذكار مع المساعد الذكي.",
+                releaseNotes = "تحسينات شاملة في تلاوة المصحف والأذان والتنبيهات والأذكار والمنتدى الديني.",
                 mandatory = true
             ),
             isPreview = true,
@@ -531,25 +517,6 @@ private fun AcademyMainContent(
             Scaffold(
                 contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                floatingActionButton = {
-                    if (currentTab != 5 && currentTab != 6) {
-                        FloatingActionButton(
-                            onClick = {
-                                previousTabBeforeAi = currentTab
-                                currentTab = 5
-                            },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
-                            modifier = Modifier.testTag("ai_assistant_fab")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "فتح مساعد الذكاء الاصطناعي"
-                            )
-                        }
-                    }
-                },
                 bottomBar = {
                     if (!useRail) {
                         Column {
@@ -667,15 +634,6 @@ private fun AcademyMainContent(
                                         currentTab = 3
                                     },
                                     onRedeemCourse = { redeemingCourse = it },
-                                    onOpenAiAssistant = {
-                                        if (currentTab != 5) previousTabBeforeAi = currentTab
-                                        currentTab = 5
-                                    },
-                                    onAskAiAboutAyah = { surahName, ayahNumber, ayahText ->
-                                        if (currentTab != 5) previousTabBeforeAi = currentTab
-                                        currentTab = 5
-                                        aiViewModel.askAboutAyah(surahName, ayahNumber, ayahText)
-                                    },
                                     onOpenQuran = { currentTab = 6 },
                                     onOpenQuranSurah = { surahNum ->
                                         initialQuranSurah = surahNum
@@ -843,47 +801,12 @@ private fun AcademyMainContent(
                                     )
                                 }
 
-                                5 -> AiAssistantScreen(
-                                    messages = aiMessages,
-                                    selectedMode = aiSelectedMode,
-                                    isGenerating = aiIsGenerating,
-                                    statusMessage = aiStatusMessage,
-                                    connectionState = aiConnectionState,
-                                    isTestingConnection = aiIsTestingConnection,
-                                    onTestConnection = {
-                                        aiViewModel.runConnectionTest { res ->
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar(
-                                                    if (res.ok) res.messageAr
-                                                    else "${res.messageAr}${if (res.technicalDetail.isNotBlank()) " (${res.technicalDetail.take(45)})" else ""}"
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onOpenForum = {
-                                        currentTab = 14
-                                    },
-                                    isStaff = isStaff,
-                                    academyName = profile?.name?.takeIf { it.isNotBlank() } ?: "نور القرآن",
-                                    showBackButton = true,
-                                    onBack = { currentTab = previousTabBeforeAi.takeIf { it != 5 } ?: 0 },
-                                    onSelectMode = { aiViewModel.selectMode(it) },
-                                    onSendMessage = { prompt, bmp -> aiViewModel.sendMessage(prompt, bmp) },
-                                    onRetryMessage = { failed -> aiViewModel.retryMessage(failed) },
-                                    onStopGeneration = { aiViewModel.stopGeneration() },
-                                    onClearConversation = { aiViewModel.clearConversation() },
-                                    onCopyFeedback = { msg ->
-                                        scope.launch { snackbarHostState.showSnackbar(msg) }
-                                    }
-                                )
-
                                 6 -> QuranMushafScreen(
                                     initialSurahNumber = initialQuranSurah,
                                     onConsumeInitialSurah = { initialQuranSurah = null },
-                                    onAskAiAboutAyah = { surahName, ayahNumber, ayahText ->
-                                        if (currentTab != 5) previousTabBeforeAi = currentTab
-                                        currentTab = 5
-                                        aiViewModel.askAboutAyah(surahName, ayahNumber, ayahText)
+                                    onOpenForum = {
+                                        if (currentTab != 14) previousTabBeforeForum = currentTab
+                                        currentTab = 14
                                     },
                                     onFeedback = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -891,7 +814,16 @@ private fun AcademyMainContent(
                                 )
 
                                 7 -> AdhkarAndTasbihScreen(
-                                    onOpenPrayerAndAdhan = { currentTab = 8 }
+                                    initialCategory = initialAdhkarCategory,
+                                    onConsumeInitialCategory = { initialAdhkarCategory = null },
+                                    onOpenPrayerAndAdhan = { currentTab = 8 },
+                                    onOpenQuranSurah = { surahNum ->
+                                        initialQuranSurah = surahNum
+                                        currentTab = 6
+                                    },
+                                    onFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
                                 )
 
                                 8 -> PrayerAndAdhanScreen(
@@ -912,10 +844,9 @@ private fun AcademyMainContent(
                                 10 -> IslamicLibraryScreen(
                                     initialTab = libraryInitialTab,
                                     onBack = { currentTab = previousTabBeforeLibrary.takeIf { it != 10 } ?: 0 },
-                                    onAskAi = { prompt ->
-                                        if (currentTab != 5) previousTabBeforeAi = currentTab
-                                        currentTab = 5
-                                        aiViewModel.sendMessage(prompt, null)
+                                    onOpenForum = {
+                                        if (currentTab != 14) previousTabBeforeForum = currentTab
+                                        currentTab = 14
                                     },
                                     onFeedback = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -956,9 +887,9 @@ private fun AcademyMainContent(
                                         currentTab = 10
                                     },
                                     onOpenUpdateCenter = { showUpdateCenter = true },
-                                    onOpenAiAssistant = {
-                                        previousTabBeforeAi = 12
-                                        currentTab = 5
+                                    onOpenForum = {
+                                        previousTabBeforeForum = 12
+                                        currentTab = 14
                                     },
                                     onOpenControlPanel = if (isStaff) ({ currentTab = 4 }) else null,
                                     onSignOut = { signOutUser(context, credentialManager, scope) }
@@ -967,10 +898,9 @@ private fun AcademyMainContent(
                                 13 -> SacredMonthsScreen(
                                     initialSeasonIndex = sacredInitialSeasonIndex,
                                     onBack = { currentTab = previousTabBeforeSacred.takeIf { it != 13 } ?: 0 },
-                                    onAskAi = { prompt ->
-                                        if (currentTab != 5) previousTabBeforeAi = currentTab
-                                        currentTab = 5
-                                        aiViewModel.sendMessage(prompt, null)
+                                    onOpenForum = {
+                                        previousTabBeforeForum = 13
+                                        currentTab = 14
                                     },
                                     onFeedback = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -983,11 +913,6 @@ private fun AcademyMainContent(
                                     userDisplayName = displayName,
                                     isStaff = isStaff,
                                     onBack = { currentTab = previousTabBeforeForum.takeIf { it != 14 } ?: 0 },
-                                    onAskAiFiqh = { title, details ->
-                                        previousTabBeforeAi = 14
-                                        currentTab = 5
-                                        aiViewModel.askFiqhQuestion(title, details)
-                                    },
                                     onFeedback = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     }

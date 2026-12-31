@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
@@ -40,6 +41,8 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -836,12 +839,33 @@ fun PrayerAndAdhanScreen(
                 }
             }
 
-            // 6. Comprehensive Automatic Adhkar & Salawat Notification Center
+            // 6. Smart Comprehensive Notification Center (Pre-Adhan, Adhkar, Custom Times, Friday Kahf, Quiet Hours)
             item {
+                fun formatHourMin(hour: Int, minute: Int): String {
+                    val isPm = hour >= 12
+                    val h12 = when {
+                        hour == 0 -> 12
+                        hour > 12 -> hour - 12
+                        else -> hour
+                    }
+                    val suffix = if (isPm) "م" else "ص"
+                    return String.format(Locale.US, "%d:%02d %s", h12, minute, suffix)
+                }
+
+                fun openTimePicker(initialHour: Int, initialMinute: Int, onPicked: (Int, Int) -> Unit) {
+                    TimePickerDialog(
+                        context,
+                        { _, h, m -> onPicked(h, m) },
+                        initialHour,
+                        initialMinute,
+                        false
+                    ).show()
+                }
+
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.2.dp, Teal600.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.2.dp, Amber600.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -852,98 +876,200 @@ fun PrayerAndAdhanScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Box(
-                                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Teal600.copy(alpha = 0.14f)),
+                                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Sapphire900),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.Spa, contentDescription = null, tint = Teal600)
+                                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = Amber500)
                                 }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "إرسال الأذكار والتذكير التلقائي",
+                                        text = "مركز الإشعارات والتنبيهات الذكية",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "يرسل لك التطبيق الأذكار والصلاة على النبي ﷺ طوال اليوم",
+                                        text = "تحكم كامل في الأذكار وسنن الجمعة والتنبيه قبل الصلاة وساعات الهدوء",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                            Switch(
-                                checked = settings.autoAdhkarEnabled,
-                                onCheckedChange = { updateSettings(settings.copy(autoAdhkarEnabled = it)) },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Teal600)
-                            )
                         }
 
-                        Text(
-                            text = "معدل إرسال الذكر التلقائي:",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        // Pre-Adhan Countdown Alert
+                        AdhkarToggleRow(
+                            icon = Icons.Rounded.Alarm,
+                            title = "التنبيه قبل الأذان",
+                            subtitle = if (settings.preAdhanEnabled) "قبل كل فريضة بـ ${settings.preAdhanMinutes} دقائق للاستعداد" else "متوقف حالياً",
+                            checked = settings.preAdhanEnabled,
+                            onCheckedChange = { updateSettings(settings.copy(preAdhanEnabled = it)) }
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(PrayerPrefs.supportedIntervals) { min ->
-                                val label = when (min) {
-                                    60 -> "كل ساعة"
-                                    120 -> "كل ساعتين"
-                                    240 -> "كل ٤ ساعات"
-                                    else -> "كل $min د"
-                                }
-                                val sel = settings.adhkarIntervalMinutes == min
-                                FilterChip(
-                                    selected = sel,
-                                    enabled = settings.autoAdhkarEnabled,
-                                    onClick = { updateSettings(settings.copy(adhkarIntervalMinutes = min)) },
-                                    label = { Text(label, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = Teal600,
-                                        selectedLabelColor = Color.White
+                        if (settings.preAdhanEnabled) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(PrayerPrefs.supportedPreAdhanOffsets) { min ->
+                                    val sel = settings.preAdhanMinutes == min
+                                    FilterChip(
+                                        selected = sel,
+                                        onClick = { updateSettings(settings.copy(preAdhanMinutes = min)) },
+                                        label = { Text("قبل $min د", fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Sapphire900,
+                                            selectedLabelColor = Amber500
+                                        ),
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     )
-                                )
+                                }
                             }
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
+                        // Periodic Adhkar
+                        AdhkarToggleRow(
+                            icon = Icons.Rounded.Spa,
+                            title = "إرسال الأذكار التلقائي",
+                            subtitle = "تذكير دوري بأذكار متنوعة طوال اليوم",
+                            checked = settings.autoAdhkarEnabled,
+                            onCheckedChange = { updateSettings(settings.copy(autoAdhkarEnabled = it)) }
+                        )
+                        if (settings.autoAdhkarEnabled) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(PrayerPrefs.supportedIntervals) { min ->
+                                    val label = when (min) {
+                                        60 -> "كل ساعة"
+                                        120 -> "كل ساعتين"
+                                        240 -> "كل ٤ ساعات"
+                                        else -> "كل $min د"
+                                    }
+                                    val sel = settings.adhkarIntervalMinutes == min
+                                    FilterChip(
+                                        selected = sel,
+                                        onClick = { updateSettings(settings.copy(adhkarIntervalMinutes = min)) },
+                                        label = { Text(label, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Teal600,
+                                            selectedLabelColor = Color.White
+                                        ),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        // Customizable Morning, Evening & Sleep Times
                         AdhkarToggleRow(
                             icon = Icons.Rounded.WbSunny,
                             title = "أذكار الصباح اليومية",
-                            subtitle = "الساعة 7:00 صباحاً",
+                            subtitle = "اضغط على الوقت لتغييره",
+                            timeBadge = formatHourMin(settings.morningHour, settings.morningMinute),
+                            onPickTime = {
+                                openTimePicker(settings.morningHour, settings.morningMinute) { h, m ->
+                                    updateSettings(settings.copy(morningHour = h, morningMinute = m))
+                                    onFeedback("تم ضبط موعد أذكار الصباح على ${formatHourMin(h, m)}")
+                                }
+                            },
                             checked = settings.morningAdhkarEnabled,
                             onCheckedChange = { updateSettings(settings.copy(morningAdhkarEnabled = it)) }
                         )
                         AdhkarToggleRow(
                             icon = Icons.Rounded.NightsStay,
                             title = "أذكار المساء اليومية",
-                            subtitle = "الساعة 5:00 مساءً",
+                            subtitle = "اضغط على الوقت لتغييره",
+                            timeBadge = formatHourMin(settings.eveningHour, settings.eveningMinute),
+                            onPickTime = {
+                                openTimePicker(settings.eveningHour, settings.eveningMinute) { h, m ->
+                                    updateSettings(settings.copy(eveningHour = h, eveningMinute = m))
+                                    onFeedback("تم ضبط موعد أذكار المساء على ${formatHourMin(h, m)}")
+                                }
+                            },
                             checked = settings.eveningAdhkarEnabled,
                             onCheckedChange = { updateSettings(settings.copy(eveningAdhkarEnabled = it)) }
                         )
                         AdhkarToggleRow(
                             icon = Icons.Rounded.Bedtime,
                             title = "أذكار النوم",
-                            subtitle = "الساعة 10:00 مساءً",
+                            subtitle = "اضغط على الوقت لتغييره",
+                            timeBadge = formatHourMin(settings.sleepHour, settings.sleepMinute),
+                            onPickTime = {
+                                openTimePicker(settings.sleepHour, settings.sleepMinute) { h, m ->
+                                    updateSettings(settings.copy(sleepHour = h, sleepMinute = m))
+                                    onFeedback("تم ضبط موعد أذكار النوم على ${formatHourMin(h, m)}")
+                                }
+                            },
                             checked = settings.sleepAdhkarEnabled,
                             onCheckedChange = { updateSettings(settings.copy(sleepAdhkarEnabled = it)) }
                         )
                         AdhkarToggleRow(
+                            icon = Icons.AutoMirrored.Rounded.MenuBook,
+                            title = "تذكير سورة الكهف يوم الجمعة",
+                            subtitle = "كل جمعة الساعة 10:00 ص • يفتح السورة مباشرة",
+                            checked = settings.fridayKahfEnabled,
+                            onCheckedChange = { updateSettings(settings.copy(fridayKahfEnabled = it)) }
+                        )
+                        AdhkarToggleRow(
                             icon = Icons.Rounded.Favorite,
                             title = "التذكير بالصلاة على النبي ﷺ",
-                            subtitle = "كل 3 ساعات بإشعار لطيف",
+                            subtitle = "كل 3 ساعات (منفصل عن الأذكار الدورية)",
                             checked = settings.salawatReminderEnabled,
                             onCheckedChange = { updateSettings(settings.copy(salawatReminderEnabled = it)) }
                         )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        // Quiet Hours so night sleep is never disturbed
+                        AdhkarToggleRow(
+                            icon = Icons.Rounded.DoNotDisturbOn,
+                            title = "ساعات الهدوء (عدم الإزعاج ليلاً)",
+                            subtitle = if (settings.quietHoursEnabled) {
+                                "كتم الأذكار الدورية من ${formatHourMin(settings.quietStartHour, 0)} إلى ${formatHourMin(settings.quietEndHour, 0)}"
+                            } else "الأذكار الدورية تعمل طوال الـ 24 ساعة",
+                            checked = settings.quietHoursEnabled,
+                            onCheckedChange = { updateSettings(settings.copy(quietHoursEnabled = it)) }
+                        )
+                        if (settings.quietHoursEnabled) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        openTimePicker(settings.quietStartHour, 0) { h, _ ->
+                                            updateSettings(settings.copy(quietStartHour = h))
+                                        }
+                                    },
+                                    border = BorderStroke(1.dp, Amber600.copy(alpha = 0.5f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                ) {
+                                    Text("من: ${formatHourMin(settings.quietStartHour, 0)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        openTimePicker(settings.quietEndHour, 0) { h, _ ->
+                                            updateSettings(settings.copy(quietEndHour = h))
+                                        }
+                                    },
+                                    border = BorderStroke(1.dp, Amber600.copy(alpha = 0.5f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                ) {
+                                    Text("إلى: ${formatHourMin(settings.quietEndHour, 0)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
                         AdhkarToggleRow(
                             icon = Icons.Rounded.VolumeUp,
                             title = "نطق الذكر صوتياً مع الإشعار",
-                            subtitle = "قراءة الذكر بصوت هادئ تلقائياً",
+                            subtitle = "تشغيل صوت الشيخ للصباح والمساء ونطق هادئ للدوري",
                             checked = settings.speakAdhkarVoice,
                             onCheckedChange = { updateSettings(settings.copy(speakAdhkarVoice = it)) }
                         )
 
+                        // Test buttons row
                         Button(
                             onClick = {
                                 if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -953,13 +1079,48 @@ fun PrayerAndAdhanScreen(
                                     onFeedback("تم إرسال إشعار ذكر تجريبي إلى شريط الإشعارات.")
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Teal600, contentColor = Color.White),
+                            colors = ButtonDefaults.buttonColors(containerColor = Sapphire900, contentColor = Amber500),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("test_dhikr_btn")
                         ) {
                             Icon(Icons.Rounded.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("إرسال وتجربة إشعار ذكر الآن", fontWeight = FontWeight.Bold)
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        AdhanNotifier.postPreAdhanNotification(context, nextPrayerStatic.type, settings.preAdhanMinutes)
+                                        onFeedback("تم إرسال تجربة تنبيه قبل الأذان.")
+                                    }
+                                },
+                                border = BorderStroke(1.dp, Teal600.copy(alpha = 0.6f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Teal600),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("تجربة قبل الأذان", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        AdhanNotifier.postFridayKahfNotification(context)
+                                        onFeedback("تم إرسال تجربة تذكير سورة الكهف.")
+                                    }
+                                },
+                                border = BorderStroke(1.dp, Amber600.copy(alpha = 0.6f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Amber600),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("تجربة سورة الكهف", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -1160,6 +1321,8 @@ private fun AdhkarToggleRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    timeBadge: String? = null,
+    onPickTime: (() -> Unit)? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -1179,10 +1342,23 @@ private fun AdhkarToggleRow(
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (timeBadge != null && onPickTime != null) {
+            Surface(
+                onClick = onPickTime,
+                shape = RoundedCornerShape(10.dp),
+                color = Amber500.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, Amber600.copy(alpha = 0.5f)),
+                modifier = Modifier.padding(end = 6.dp).heightIn(min = 48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(timeBadge, style = MaterialTheme.typography.labelSmall, color = Amber600, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Teal600)
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Sapphire800)
         )
     }
 }

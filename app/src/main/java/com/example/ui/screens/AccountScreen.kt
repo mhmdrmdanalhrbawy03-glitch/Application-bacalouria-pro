@@ -26,7 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Favorite
@@ -100,7 +100,7 @@ fun AccountScreen(
     onOpenPrayerSettings: () -> Unit,
     onOpenLibraryFavorites: () -> Unit,
     onOpenUpdateCenter: () -> Unit,
-    onOpenAiAssistant: () -> Unit,
+    onOpenForum: () -> Unit,
     onOpenControlPanel: (() -> Unit)?,
     onSignOut: () -> Unit
 ) {
@@ -390,11 +390,11 @@ fun AccountScreen(
                     onClick = onOpenLibraryFavorites
                 )
                 AccountActionRow(
-                    title = "المساعد القرآني الذكي",
-                    subtitle = "تفسير، تجويد، أسئلة شرعية، واختبارات فورية",
-                    icon = Icons.Rounded.AutoAwesome,
+                    title = "منتدى اسأل الشيخ والفتاوى",
+                    subtitle = "اطرح سؤالك الشرعي ليجيب عليه المشايخ والعلماء",
+                    icon = Icons.Rounded.Forum,
                     accent = Sapphire800,
-                    onClick = onOpenAiAssistant
+                    onClick = onOpenForum
                 )
                 AccountActionRow(
                     title = "مركز التحديثات والإصدار",

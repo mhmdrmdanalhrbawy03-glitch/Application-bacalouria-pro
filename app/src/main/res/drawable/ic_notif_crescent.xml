@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <!-- Crisp monochrome crescent & star for status bar notifications -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12.5,2.5C7.25,2.5 3,6.75 3,12s4.25,9.5 9.5,9.5c2.78,0 5.29,-1.2 7.03,-3.11c-0.78,0.23 -1.61,0.36 -2.47,0.36c-4.69,0 -8.5,-3.81 -8.5,-8.5c0,-3.24 1.82,-6.06 4.49,-7.49C12.87,2.67 12.69,2.5 12.5,2.5z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17.2,5.6l0.72,1.64l1.78,0.18l-1.35,1.19l0.39,1.74l-1.54,-0.9l-1.54,0.9l0.39,-1.74l-1.35,-1.19l1.78,-0.18z" />
+</vector>

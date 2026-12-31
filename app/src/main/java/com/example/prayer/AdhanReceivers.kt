@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.AdhkarData
+import java.util.Calendar
 import java.util.Locale
 
 class AdhanAlarmReceiver : BroadcastReceiver() {
@@ -44,8 +45,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             val settings = PrayerPrefs.load(context)
             val voice = settings.voiceFor(prayer)
 
-            // Prefer dedicated mediaPlayback Foreground Service so Android keeps the process alive,
-            // wakes the screen, shows the full-screen Adhan UI, and plays the full MP3 without interruption.
             val startedService = runCatching {
                 ContextCompat.startForegroundService(
                     context,
@@ -70,14 +69,12 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 )
             }
 
-            // Always schedule the next prayer alarm so Adhan keeps working continuously
             if (!isTestAlarm) {
                 AdhanAlarmScheduler.scheduleNextAdhan(context, settings)
+                AdhanAlarmScheduler.scheduleNextPreAdhan(context, settings)
             }
         } finally {
-            runCatching {
-                if (wakeLock?.isHeld == true) wakeLock.release()
-            }
+            runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
             runCatching { pendingResult.finish() }
         }
     }
@@ -85,11 +82,17 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
 
 class AdhanStopReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val notifId = intent.getIntExtra("extra_cancel_notif_id", -1)
         AdhanPlaybackService.stop(context)
         AdhanAudioManager.stopLocalOnly()
         AdhkarAudioManager.stop()
-        context.getSystemService(NotificationManager::class.java)?.cancel(AdhanNotifier.NOTIF_ADHAN_ID)
-        context.getSystemService(NotificationManager::class.java)?.cancel(AdhanNotifier.NOTIF_ADHKAR_ID)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (notifId > 0) {
+            nm?.cancel(notifId)
+        } else {
+            nm?.cancel(AdhanNotifier.NOTIF_ADHAN_ID)
+            nm?.cancel(AdhanNotifier.NOTIF_ADHKAR_ID)
+        }
     }
 }
 
@@ -98,28 +101,78 @@ class AdhkarReminderReceiver : BroadcastReceiver() {
         AdhanAlarmScheduler.ensureChannels(context)
         val kind = intent.getStringExtra(AdhanAlarmScheduler.EXTRA_DHIKR_KIND) ?: "periodic"
         val settings = PrayerPrefs.load(context)
+        val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
 
-        val (title, body) = when (kind) {
-            "morning" -> "أذكار الصباح" to "حان وقت أذكار الصباح — حصّن يومك بذكر الله وآية الكرسي والمعوذات."
-            "evening" -> "أذكار المساء" to "حان وقت أذكار المساء — طمئن قلبك بذكر الله قبل غروب الشمس."
-            "sleep" -> "أذكار النوم" to "بِاسْمِكَ رَبِّي وَضَعْتُ جَنْبِي وَبِكَ أَرْفَعُهُ — اختم يومك بآية الكرسي والمعوذات."
-            "salawat" -> "صلِّ على الحبيب ﷺ" to "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ — من صلى عليّ واحدة صلى الله عليه عشراً."
+        when (kind) {
+            "pre_adhan" -> {
+                val pKey = intent.getStringExtra(AdhanAlarmScheduler.EXTRA_PRAYER_KEY)
+                val prayer = PrayerType.entries.firstOrNull { it.key == pKey } ?: PrayerType.DHUHR
+                AdhanNotifier.postPreAdhanNotification(context, prayer, settings.preAdhanMinutes)
+            }
+
+            "friday_kahf" -> {
+                AdhanNotifier.postFridayKahfNotification(context)
+            }
+
+            "morning" -> AdhanNotifier.postAdhkarNotification(
+                context = context,
+                title = "أذكار الصباح",
+                body = "حان وقت أذكار الصباح — حصّن يومك بآية الكرسي والمعوذات وسيد الاستغفار.",
+                speakVoice = settings.speakAdhkarVoice,
+                kind = "morning",
+                targetCategory = "أذكار الصباح"
+            )
+
+            "evening" -> AdhanNotifier.postAdhkarNotification(
+                context = context,
+                title = "أذكار المساء",
+                body = "حان وقت أذكار المساء — طمئن قلبك بذكر الله قبل غروب الشمس.",
+                speakVoice = settings.speakAdhkarVoice,
+                kind = "evening",
+                targetCategory = "أذكار المساء"
+            )
+
+            "sleep" -> AdhanNotifier.postAdhkarNotification(
+                context = context,
+                title = "أذكار النوم",
+                body = "بِاسْمِكَ رَبِّي وَضَعْتُ جَنْبِي وَبِكَ أَرْفَعُهُ — اختم يومك بآية الكرسي وآخر آيتين من البقرة.",
+                speakVoice = settings.speakAdhkarVoice,
+                kind = "sleep",
+                targetCategory = "أذكار النوم"
+            )
+
+            "salawat" -> {
+                if (!settings.isHourQuiet(currentHour)) {
+                    AdhanNotifier.postAdhkarNotification(
+                        context = context,
+                        title = "صلِّ على الحبيب ﷺ",
+                        body = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ — من صلى عليّ واحدة صلى الله عليه عشراً.",
+                        speakVoice = settings.speakAdhkarVoice,
+                        kind = "salawat",
+                        targetCategory = "أذكار الجمعة والكهف"
+                    )
+                }
+            }
+
             else -> {
-                val pool = AdhkarData.all
-                val idx = PrayerPrefs.nextDhikrIndex(context, pool.size)
-                val item = pool[idx]
-                "تذكير بذكر الله • ${item.category}" to item.text
+                if (!settings.isHourQuiet(currentHour)) {
+                    val pool = AdhkarData.all
+                    val idx = PrayerPrefs.nextDhikrIndex(context, pool.size)
+                    val item = pool[idx]
+                    AdhanNotifier.postAdhkarNotification(
+                        context = context,
+                        title = "تذكير بذكر الله • ${item.category}",
+                        body = item.text,
+                        speakVoice = settings.speakAdhkarVoice,
+                        kind = "periodic",
+                        targetCategory = item.category
+                    )
+                }
             }
         }
 
-        AdhanNotifier.postAdhkarNotification(
-            context = context,
-            title = title,
-            body = body,
-            speakVoice = settings.speakAdhkarVoice,
-            kind = kind
-        )
-        AdhanAlarmScheduler.rescheduleAll(context)
+        // Only reschedule the exact kind that just fired so other alarms never drift!
+        AdhanAlarmScheduler.rescheduleSingleKind(context, kind)
     }
 }
 
@@ -140,7 +193,9 @@ class BootRescheduleReceiver : BroadcastReceiver() {
 
 object AdhanNotifier {
     const val NOTIF_ADHAN_ID = 5100
+    const val NOTIF_PRE_ADHAN_ID = 5150
     const val NOTIF_ADHKAR_ID = 5200
+    const val NOTIF_FRIDAY_ID = 5300
 
     private var activeTts: TextToSpeech? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -174,7 +229,9 @@ object AdhanNotifier {
         val stopIntent = PendingIntent.getBroadcast(
             context,
             99,
-            Intent(context, AdhanStopReceiver::class.java),
+            Intent(context, AdhanStopReceiver::class.java).apply {
+                putExtra("extra_cancel_notif_id", NOTIF_ADHAN_ID)
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -188,7 +245,8 @@ object AdhanNotifier {
 
         if (hasNotificationPermission(context)) {
             val notif = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notif_crescent)
+                .setColor(0xFFDDB762.toInt())
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText("$body\nالله أكبر، الله أكبر • حيّ على الصلاة، حيّ على الفلاح."))
@@ -207,9 +265,7 @@ object AdhanNotifier {
         }
 
         if (tryDirectFullScreenLaunch) {
-            runCatching {
-                context.startActivity(fullScreenIntent)
-            }
+            runCatching { context.startActivity(fullScreenIntent) }
         }
 
         if (playRealAdhan) {
@@ -218,7 +274,6 @@ object AdhanNotifier {
                 voice = voice,
                 asAlarm = true,
                 onError = {
-                    // Fallback to system alarm ringtone only if offline and voice wasn't cached yet
                     runCatching {
                         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -229,30 +284,80 @@ object AdhanNotifier {
         }
     }
 
+    fun postPreAdhanNotification(context: Context, prayer: PrayerType, minutesBefore: Int) {
+        AdhanAlarmScheduler.ensureChannels(context)
+        if (!hasNotificationPermission(context)) return
+
+        val openIntent = PendingIntent.getActivity(
+            context,
+            515,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(AdhanAlarmScheduler.EXTRA_OPEN_TAB, 8)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notif = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_PRE_ADHAN)
+            .setSmallIcon(R.drawable.ic_notif_crescent)
+            .setColor(0xFFDDB762.toInt())
+            .setContentTitle("اقتربت صلاة ${prayer.labelAr}")
+            .setContentText("تبقّى $minutesBefore دقائق على الأذان — استعد للوضوء والصلاة.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+
+        context.getSystemService(NotificationManager::class.java)?.notify(NOTIF_PRE_ADHAN_ID, notif)
+    }
+
+    fun postFridayKahfNotification(context: Context) {
+        AdhanAlarmScheduler.ensureChannels(context)
+        if (!hasNotificationPermission(context)) return
+
+        val openKahf = PendingIntent.getActivity(
+            context,
+            530,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(AdhanAlarmScheduler.EXTRA_OPEN_TAB, 6)
+                putExtra(AdhanAlarmScheduler.EXTRA_SURAH_NUMBER, 18) // Surah Al-Kahf
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notif = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_FRIDAY)
+            .setSmallIcon(R.drawable.ic_notif_crescent)
+            .setColor(0xFFDDB762.toInt())
+            .setContentTitle("جمعة مباركة • نور سورة الكهف")
+            .setContentText("لا تنسَ قراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ اليوم.")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "من قرأ سورة الكهف في يوم الجمعة أضاء له من النور ما بين الجمعتين.\nاضغط لفتح سورة الكهف مباشرة داخل المصحف."
+                )
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .addAction(0, "فتح سورة الكهف", openKahf)
+            .setContentIntent(openKahf)
+            .build()
+
+        context.getSystemService(NotificationManager::class.java)?.notify(NOTIF_FRIDAY_ID, notif)
+    }
+
     fun postAdhkarNotification(
         context: Context,
         title: String,
         body: String,
         speakVoice: Boolean,
-        kind: String = "periodic"
+        kind: String = "periodic",
+        targetCategory: String? = null
     ) {
         AdhanAlarmScheduler.ensureChannels(context)
-        val openIntent = PendingIntent.getActivity(
-            context,
-            1,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val stopIntent = PendingIntent.getBroadcast(
-            context,
-            98,
-            Intent(context, AdhanStopReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val notifId = when (kind) {
             "morning" -> NOTIF_ADHKAR_ID + 1
             "evening" -> NOTIF_ADHKAR_ID + 2
@@ -261,9 +366,32 @@ object AdhanNotifier {
             else -> NOTIF_ADHKAR_ID
         }
 
+        val openIntent = PendingIntent.getActivity(
+            context,
+            notifId,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(AdhanAlarmScheduler.EXTRA_OPEN_TAB, 7)
+                if (!targetCategory.isNullOrBlank()) {
+                    putExtra(AdhanAlarmScheduler.EXTRA_ADHKAR_CATEGORY, targetCategory)
+                }
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = PendingIntent.getBroadcast(
+            context,
+            notifId + 50,
+            Intent(context, AdhanStopReceiver::class.java).apply {
+                putExtra("extra_cancel_notif_id", notifId)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         if (hasNotificationPermission(context)) {
-            val notif = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_ADHKAR)
-                .setSmallIcon(R.mipmap.ic_launcher)
+            val builder = NotificationCompat.Builder(context, AdhanAlarmScheduler.CHANNEL_ADHKAR)
+                .setSmallIcon(R.drawable.ic_notif_crescent)
+                .setColor(0xFFDDB762.toInt())
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -273,11 +401,14 @@ object AdhanNotifier {
                 .setSilent(speakVoice && (kind == "morning" || kind == "evening"))
                 .setAutoCancel(true)
                 .setDeleteIntent(stopIntent)
-                .addAction(android.R.drawable.ic_media_pause, "إيقاف الصوت", stopIntent)
+                .addAction(0, "قراءة الآن", openIntent)
                 .setContentIntent(openIntent)
-                .build()
 
-            context.getSystemService(NotificationManager::class.java)?.notify(notifId, notif)
+            if (speakVoice) {
+                builder.addAction(android.R.drawable.ic_media_pause, "إيقاف الصوت", stopIntent)
+            }
+
+            context.getSystemService(NotificationManager::class.java)?.notify(notifId, builder.build())
         }
 
         if (speakVoice) {
@@ -364,6 +495,14 @@ object AdhanNotifier {
     fun triggerTestDhikr(context: Context) {
         val pool = AdhkarData.all
         val item = pool[PrayerPrefs.nextDhikrIndex(context, pool.size)]
-        postAdhkarNotification(context, "تذكير بذكر الله • ${item.category}", item.text, speakVoice = true)
+        val settings = PrayerPrefs.load(context)
+        postAdhkarNotification(
+            context = context,
+            title = "تذكير بذكر الله • ${item.category}",
+            body = item.text,
+            speakVoice = settings.speakAdhkarVoice,
+            kind = "periodic",
+            targetCategory = item.category
+        )
     }
 }

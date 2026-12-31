@@ -9,26 +9,64 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Calendar
+
+data class NotificationDeepLink(
+    val tabIndex: Int,
+    val adhkarCategory: String? = null,
+    val surahNumber: Int? = null,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+object NotificationDeepLinkBus {
+    private val _pending = MutableStateFlow<NotificationDeepLink?>(null)
+    val pending: StateFlow<NotificationDeepLink?> = _pending.asStateFlow()
+
+    fun emitFromIntent(intent: Intent?) {
+        if (intent == null) return
+        val tab = intent.getIntExtra(AdhanAlarmScheduler.EXTRA_OPEN_TAB, -1)
+        if (tab < 0) return
+        val cat = intent.getStringExtra(AdhanAlarmScheduler.EXTRA_ADHKAR_CATEGORY)?.takeIf { it.isNotBlank() }
+        val surah = intent.getIntExtra(AdhanAlarmScheduler.EXTRA_SURAH_NUMBER, -1).takeIf { it in 1..114 }
+        _pending.value = NotificationDeepLink(tabIndex = tab, adhkarCategory = cat, surahNumber = surah)
+    }
+
+    fun consume() {
+        _pending.value = null
+    }
+}
 
 object AdhanAlarmScheduler {
     const val CHANNEL_ADHAN = "adhan_alarm_sound_v2"
     const val CHANNEL_ADHAN_LIVE = "adhan_live_fullscreen_v2"
     const val CHANNEL_ADHAN_FALLBACK = "adhan_alarm_sound_v2"
+    const val CHANNEL_PRE_ADHAN = "pre_adhan_reminder_v1"
     const val CHANNEL_ADHKAR = "adhkar_reminder_channel"
+    const val CHANNEL_FRIDAY = "friday_sunnah_channel_v1"
 
     const val ACTION_ADHAN_ALARM = "com.example.prayer.action.ADHAN_ALARM"
     const val EXTRA_PRAYER_KEY = "extra_prayer_key"
     const val EXTRA_IS_TEST_ALARM = "extra_is_test_alarm"
-    const val EXTRA_DHIKR_KIND = "extra_dhikr_kind" // "periodic", "morning", "evening", "sleep", "salawat"
+    // "periodic", "morning", "evening", "sleep", "salawat", "friday_kahf", "pre_adhan"
+    const val EXTRA_DHIKR_KIND = "extra_dhikr_kind"
+
+    // Deep-link extras
+    const val EXTRA_OPEN_TAB = "extra_open_tab"
+    const val EXTRA_ADHKAR_CATEGORY = "extra_adhkar_category"
+    const val EXTRA_SURAH_NUMBER = "extra_surah_number"
 
     private const val REQ_NEXT_ADHAN = 4100
+    private const val REQ_PRE_ADHAN = 4150
     private const val REQ_TEST_ADHAN = 4199
     private const val REQ_PERIODIC_ADHKAR = 4200
     private const val REQ_MORNING_ADHKAR = 4201
     private const val REQ_EVENING_ADHKAR = 4202
     private const val REQ_SLEEP_ADHKAR = 4203
     private const val REQ_SALAWAT_REMINDER = 4204
+    private const val REQ_FRIDAY_KAHF = 4205
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -41,9 +79,6 @@ object AdhanAlarmScheduler {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
-        // Channel used when AdhanPlaybackService plays the real Sheikh MP3 directly via USAGE_ALARM.
-        // Sound is null on the channel so no system beep overlaps the Sheikh's voice, while
-        // IMPORTANCE_HIGH + vibration + bypass DND keep full-screen intent active.
         val liveAdhanChannel = NotificationChannel(
             CHANNEL_ADHAN_LIVE,
             "الأذان الكامل بملء الشاشة",
@@ -56,7 +91,6 @@ object AdhanAlarmScheduler {
             runCatching { setBypassDnd(true) }
         }
 
-        // Fallback channel with system alarm sound when voice audio is off or unavailable offline.
         val fallbackAdhanChannel = NotificationChannel(
             CHANNEL_ADHAN_FALLBACK,
             "تنبيهات مواقيت الصلاة الاحتياطية",
@@ -69,6 +103,16 @@ object AdhanAlarmScheduler {
             runCatching { setBypassDnd(true) }
         }
 
+        val preAdhanChannel = NotificationChannel(
+            CHANNEL_PRE_ADHAN,
+            "التنبيه قبل الأذان",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "تذكير لطيف قبل دخول وقت الصلاة للاستعداد والوضوء"
+            enableVibration(true)
+            setShowBadge(true)
+        }
+
         val adhkarChannel = NotificationChannel(
             CHANNEL_ADHKAR,
             "الأذكار والتذكير التلقائي",
@@ -79,9 +123,21 @@ object AdhanAlarmScheduler {
             setShowBadge(true)
         }
 
+        val fridayChannel = NotificationChannel(
+            CHANNEL_FRIDAY,
+            "سنن الجمعة وسورة الكهف",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "تذكير أسبوعي يوم الجمعة بقراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ"
+            enableVibration(true)
+            setShowBadge(true)
+        }
+
         nm.createNotificationChannel(liveAdhanChannel)
         nm.createNotificationChannel(fallbackAdhanChannel)
+        nm.createNotificationChannel(preAdhanChannel)
         nm.createNotificationChannel(adhkarChannel)
+        nm.createNotificationChannel(fridayChannel)
     }
 
     fun ensureChannelsAndSchedule(context: Context) {
@@ -92,11 +148,45 @@ object AdhanAlarmScheduler {
     fun rescheduleAll(context: Context) {
         val settings = PrayerPrefs.load(context)
         scheduleNextAdhan(context, settings)
+        scheduleNextPreAdhan(context, settings)
         schedulePeriodicAdhkar(context, settings)
         scheduleSalawatReminder(context, settings)
-        scheduleDailyAdhkar(context, settings.morningAdhkarEnabled, REQ_MORNING_ADHKAR, 7, 0, "morning")
-        scheduleDailyAdhkar(context, settings.eveningAdhkarEnabled, REQ_EVENING_ADHKAR, 17, 0, "evening")
-        scheduleDailyAdhkar(context, settings.sleepAdhkarEnabled, REQ_SLEEP_ADHKAR, 22, 0, "sleep")
+        scheduleDailyAdhkar(
+            context, settings.morningAdhkarEnabled, REQ_MORNING_ADHKAR,
+            settings.morningHour, settings.morningMinute, "morning"
+        )
+        scheduleDailyAdhkar(
+            context, settings.eveningAdhkarEnabled, REQ_EVENING_ADHKAR,
+            settings.eveningHour, settings.eveningMinute, "evening"
+        )
+        scheduleDailyAdhkar(
+            context, settings.sleepAdhkarEnabled, REQ_SLEEP_ADHKAR,
+            settings.sleepHour, settings.sleepMinute, "sleep"
+        )
+        scheduleFridayKahf(context, settings)
+    }
+
+    /** Reschedules ONLY the reminder kind that just fired so other timers never drift/reset! */
+    fun rescheduleSingleKind(context: Context, kind: String) {
+        val settings = PrayerPrefs.load(context)
+        when (kind) {
+            "periodic" -> schedulePeriodicAdhkar(context, settings)
+            "salawat" -> scheduleSalawatReminder(context, settings)
+            "morning" -> scheduleDailyAdhkar(
+                context, settings.morningAdhkarEnabled, REQ_MORNING_ADHKAR,
+                settings.morningHour, settings.morningMinute, "morning"
+            )
+            "evening" -> scheduleDailyAdhkar(
+                context, settings.eveningAdhkarEnabled, REQ_EVENING_ADHKAR,
+                settings.eveningHour, settings.eveningMinute, "evening"
+            )
+            "sleep" -> scheduleDailyAdhkar(
+                context, settings.sleepAdhkarEnabled, REQ_SLEEP_ADHKAR,
+                settings.sleepHour, settings.sleepMinute, "sleep"
+            )
+            "friday_kahf" -> scheduleFridayKahf(context, settings)
+            "pre_adhan" -> scheduleNextPreAdhan(context, settings)
+        }
     }
 
     fun scheduleNextAdhan(context: Context, settings: PrayerSettings = PrayerPrefs.load(context)) {
@@ -126,10 +216,61 @@ object AdhanAlarmScheduler {
         scheduleAdhanAlarmClock(context, alarmManager, candidate.type, candidate.triggerMillis, pi)
     }
 
-    /**
-     * Schedules a real OS AlarmManager test firing after [delaySeconds] seconds so users can
-     * verify the exact background alarm -> wake screen -> full-screen Adhan -> audio pipeline.
-     */
+    fun scheduleNextPreAdhan(context: Context, settings: PrayerSettings = PrayerPrefs.load(context)) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        val existingPi = buildAdhkarPendingIntent(
+            context = context,
+            requestCode = REQ_PRE_ADHAN,
+            kind = "pre_adhan",
+            flags = PendingIntent.FLAG_NO_CREATE
+        )
+        val anyEnabled = settings.preAdhanEnabled &&
+            PrayerType.entries.any { it.isObligatory && settings.isPrayerEnabled(it) }
+        if (!anyEnabled) {
+            if (existingPi != null) alarmManager.cancel(existingPi)
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val offsetMs = settings.preAdhanMinutes * 60_000L
+        val target = findNextPreAdhanWindow(now, offsetMs, settings) ?: return
+        val pi = buildAdhkarPendingIntent(
+            context = context,
+            requestCode = REQ_PRE_ADHAN,
+            kind = "pre_adhan",
+            prayerKey = target.first.key,
+            flags = PendingIntent.FLAG_UPDATE_CURRENT
+        ) ?: return
+        scheduleAlarmSafely(alarmManager, target.second, pi)
+    }
+
+    private fun findNextPreAdhanWindow(
+        nowMillis: Long,
+        offsetMillis: Long,
+        settings: PrayerSettings
+    ): Pair<PrayerType, Long>? {
+        for (dayOffset in 0..1) {
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = nowMillis
+                add(Calendar.DAY_OF_MONTH, dayOffset)
+            }
+            val times = PrayerTimesCalculator.calculate(
+                latitude = settings.effectiveLat,
+                longitude = settings.effectiveLng,
+                method = settings.method,
+                dayCalendar = cal
+            )
+            for (type in PrayerType.entries.filter { it.isObligatory }) {
+                if (!settings.isPrayerEnabled(type)) continue
+                val trigger = times.timeFor(type) - offsetMillis
+                if (trigger > nowMillis + 5_000L) {
+                    return type to trigger
+                }
+            }
+        }
+        return null
+    }
+
     fun scheduleTestAdhanInSeconds(
         context: Context,
         prayer: PrayerType,
@@ -174,24 +315,48 @@ object AdhanAlarmScheduler {
 
     fun schedulePeriodicAdhkar(context: Context, settings: PrayerSettings = PrayerPrefs.load(context)) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        val pi = buildAdhkarPendingIntent(context, REQ_PERIODIC_ADHKAR, "periodic", PendingIntent.FLAG_UPDATE_CURRENT)
+        val pi = buildAdhkarPendingIntent(context, REQ_PERIODIC_ADHKAR, "periodic", flags = PendingIntent.FLAG_UPDATE_CURRENT)
             ?: return
         alarmManager.cancel(pi)
         if (!settings.autoAdhkarEnabled) return
 
-        val triggerAt = System.currentTimeMillis() + settings.adhkarIntervalMinutes * 60_000L
+        val rawTrigger = System.currentTimeMillis() + settings.adhkarIntervalMinutes * 60_000L
+        val triggerAt = settings.nextNonQuietMillis(rawTrigger)
         scheduleAlarmSafely(alarmManager, triggerAt, pi)
     }
 
     fun scheduleSalawatReminder(context: Context, settings: PrayerSettings = PrayerPrefs.load(context)) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        val pi = buildAdhkarPendingIntent(context, REQ_SALAWAT_REMINDER, "salawat", PendingIntent.FLAG_UPDATE_CURRENT)
+        val pi = buildAdhkarPendingIntent(context, REQ_SALAWAT_REMINDER, "salawat", flags = PendingIntent.FLAG_UPDATE_CURRENT)
             ?: return
         alarmManager.cancel(pi)
         if (!settings.salawatReminderEnabled) return
 
-        val triggerAt = System.currentTimeMillis() + 180 * 60_000L // Every 3 hours
+        val rawTrigger = System.currentTimeMillis() + 180 * 60_000L // Every 3 hours
+        val triggerAt = settings.nextNonQuietMillis(rawTrigger)
         scheduleAlarmSafely(alarmManager, triggerAt, pi)
+    }
+
+    fun scheduleFridayKahf(context: Context, settings: PrayerSettings = PrayerPrefs.load(context)) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        val pi = buildAdhkarPendingIntent(context, REQ_FRIDAY_KAHF, "friday_kahf", flags = PendingIntent.FLAG_UPDATE_CURRENT)
+            ?: return
+        alarmManager.cancel(pi)
+        if (!settings.fridayKahfEnabled) return
+
+        val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 10)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            var guard = 0
+            while ((get(Calendar.DAY_OF_WEEK) != Calendar.FRIDAY || timeInMillis <= now + 5_000L) && guard < 10) {
+                add(Calendar.DAY_OF_MONTH, 1)
+                guard++
+            }
+        }
+        scheduleAlarmSafely(alarmManager, cal.timeInMillis, pi)
     }
 
     private fun scheduleDailyAdhkar(
@@ -203,15 +368,15 @@ object AdhanAlarmScheduler {
         kind: String
     ) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        val pi = buildAdhkarPendingIntent(context, requestCode, kind, PendingIntent.FLAG_UPDATE_CURRENT)
+        val pi = buildAdhkarPendingIntent(context, requestCode, kind, flags = PendingIntent.FLAG_UPDATE_CURRENT)
             ?: return
         alarmManager.cancel(pi)
         if (!enabled) return
 
         val now = System.currentTimeMillis()
         val cal = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hourOfDay)
-            set(Calendar.MINUTE, minute)
+            set(Calendar.HOUR_OF_DAY, hourOfDay.coerceIn(0, 23))
+            set(Calendar.MINUTE, minute.coerceIn(0, 59))
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= now + 5_000L) {
@@ -251,9 +416,7 @@ object AdhanAlarmScheduler {
                     android.net.Uri.parse("package:${context.packageName}")
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
-            }.onFailure {
-                openAppDetailsSettings(context)
-            }
+            }.onFailure { openAppDetailsSettings(context) }
         }
     }
 
@@ -265,9 +428,7 @@ object AdhanAlarmScheduler {
                     android.net.Uri.parse("package:${context.packageName}")
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
-            }.onFailure {
-                openAppDetailsSettings(context)
-            }
+            }.onFailure { openAppDetailsSettings(context) }
         }
     }
 
@@ -278,9 +439,7 @@ object AdhanAlarmScheduler {
                     android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
-            }.onFailure {
-                openAppDetailsSettings(context)
-            }
+            }.onFailure { openAppDetailsSettings(context) }
         }
     }
 
@@ -371,10 +530,12 @@ object AdhanAlarmScheduler {
         context: Context,
         requestCode: Int,
         kind: String,
+        prayerKey: String? = null,
         flags: Int
     ): PendingIntent? {
         val intent = Intent(context, AdhkarReminderReceiver::class.java).apply {
             putExtra(EXTRA_DHIKR_KIND, kind)
+            if (prayerKey != null) putExtra(EXTRA_PRAYER_KEY, prayerKey)
         }
         return PendingIntent.getBroadcast(
             context,

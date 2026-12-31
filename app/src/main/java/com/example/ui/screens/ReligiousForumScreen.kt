@@ -27,7 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
+import com.example.ui.theme.EmeraldGlow
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Forum
@@ -108,7 +108,6 @@ fun ReligiousForumScreen(
     userDisplayName: String,
     isStaff: Boolean,
     onBack: () -> Unit,
-    onAskAiFiqh: (title: String, details: String) -> Unit,
     onFeedback: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -152,7 +151,6 @@ fun ReligiousForumScreen(
             userDisplayName = userDisplayName,
             isStaff = isStaff,
             onBack = { selectedQuestion = null },
-            onAskAiFiqh = onAskAiFiqh,
             onFeedback = onFeedback
         )
         return
@@ -233,7 +231,7 @@ fun ReligiousForumScreen(
                                             Text(
                                                 "وضع الشيخ",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF86EFAC),
+                                                color = EmeraldGlow,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
@@ -538,7 +536,6 @@ private fun ForumThreadScreen(
     userDisplayName: String,
     isStaff: Boolean,
     onBack: () -> Unit,
-    onAskAiFiqh: (title: String, details: String) -> Unit,
     onFeedback: (String) -> Unit
 ) {
     BackHandler { onBack() }
@@ -646,18 +643,6 @@ private fun ForumThreadScreen(
                                     Text("مفيد (${question.helpfulCount})", style = MaterialTheme.typography.labelSmall, color = Amber600, fontWeight = FontWeight.Bold)
                                 }
                             }
-                        }
-
-                        // Instant AI educational overview CTA
-                        OutlinedButton(
-                            onClick = { onAskAiFiqh(question.title, question.body) },
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Teal600.copy(alpha = 0.5f)),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Teal600, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("شرح مبدئي بالمساعد الذكي (تعليمي — ليس فتوى)", color = Teal600, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

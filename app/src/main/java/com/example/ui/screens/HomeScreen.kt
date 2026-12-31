@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.Bookmark
@@ -185,8 +184,6 @@ fun HomeScreen(
     onOpenVideo: (VideoLesson) -> Unit,
     onStartExam: (InteractiveExam) -> Unit,
     onRedeemCourse: (Course) -> Unit,
-    onOpenAiAssistant: () -> Unit = {},
-    onAskAiAboutAyah: (surahName: String, ayahNumber: Int, ayahText: String) -> Unit = { _, _, _ -> },
     onOpenQuran: () -> Unit = {},
     onOpenQuranSurah: (Int) -> Unit = { onOpenQuran() },
     onOpenAdhkar: () -> Unit = {},
@@ -767,25 +764,30 @@ fun HomeScreen(
                     }
                 }
 
-                // AI Assistant (Midnight Lapis)
+                // Islamic Library (Midnight Lapis)
                 Surface(
-                    onClick = onOpenAiAssistant,
+                    onClick = { onOpenLibraryTab(0) },
                     shape = RoundedCornerShape(18.dp),
                     color = Sapphire800,
                     border = BorderStroke(1.dp, Amber500.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .weight(1.1f)
                         .heightIn(min = 78.dp)
-                        .testTag("home_ai_card")
+                        .testTag("home_library_card")
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        AnimatedSparkleIcon(size = 22.dp, tint = Amber500)
+                        Icon(
+                            Icons.AutoMirrored.Rounded.MenuBook,
+                            contentDescription = "المكتبة الإسلامية",
+                            tint = Amber500,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Text(
-                            "المساعد الذكي",
+                            "المكتبة الإسلامية",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = Amber500,
@@ -1050,13 +1052,7 @@ fun HomeScreen(
                                     Text("قراءة السورة", fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                                 Surface(
-                                    onClick = {
-                                        onAskAiAboutAyah(
-                                            dailyAyah.surahNameAr,
-                                            dailyAyah.ayahNumber,
-                                            dailyAyah.textUthmani
-                                        )
-                                    },
+                                    onClick = onOpenForum,
                                     shape = RoundedCornerShape(14.dp),
                                     color = Color.Transparent,
                                     border = BorderStroke(1.dp, Amber600.copy(alpha = 0.55f)),
@@ -1070,14 +1066,14 @@ fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
-                                            Icons.Rounded.AutoAwesome,
+                                            Icons.Rounded.Forum,
                                             contentDescription = null,
                                             tint = goldIconAccent,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            "تدبّر بالمساعد",
+                                            "اسأل الشيخ",
                                             color = MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.labelLarge,

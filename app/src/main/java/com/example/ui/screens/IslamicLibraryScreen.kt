@@ -31,7 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
@@ -111,7 +111,7 @@ import com.example.ui.theme.Teal600
 fun IslamicLibraryScreen(
     initialTab: Int = 0,
     onBack: () -> Unit,
-    onAskAi: (String) -> Unit = {},
+    onOpenForum: () -> Unit = {},
     onFeedback: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -378,9 +378,7 @@ fun IslamicLibraryScreen(
                             onShare = {
                                 sharePlainText(context, "${hadith.textAr}\n— ${hadith.narratorAr} (${hadith.sourceAr})\n\n${hadith.benefitAr}")
                             },
-                            onAskAi = {
-                                onAskAi("اشرح لي حديث «${hadith.titleAr}» وفوائده العملية: ${hadith.textAr}")
-                            }
+                            onOpenForum = onOpenForum
                         )
                     }
                 }
@@ -631,7 +629,7 @@ private fun HadithCard(
     isFav: Boolean,
     onToggleFav: () -> Unit,
     onShare: () -> Unit,
-    onAskAi: () -> Unit
+    onOpenForum: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -663,8 +661,8 @@ private fun HadithCard(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    IconButton(onClick = onAskAi) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "شرح بالمساعد الذكي", tint = Teal600, modifier = Modifier.size(20.dp))
+                    IconButton(onClick = onOpenForum) {
+                        Icon(Icons.Rounded.Forum, contentDescription = "اسأل الشيخ عن الحديث", tint = Teal600, modifier = Modifier.size(20.dp))
                     }
                     IconButton(onClick = onShare) {
                         Icon(Icons.Rounded.Share, contentDescription = "مشاركة الحديث", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))

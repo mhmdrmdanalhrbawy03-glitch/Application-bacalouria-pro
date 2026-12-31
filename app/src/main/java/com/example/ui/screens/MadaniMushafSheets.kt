@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -571,7 +571,7 @@ fun MushafPageTafsirSheet(
     pageNumber: Int,
     tafsirEdition: QuranTafsirEdition,
     onEditionChange: (QuranTafsirEdition) -> Unit,
-    onAskAiAboutAyah: (surahName: String, ayahNumber: Int, ayahText: String) -> Unit,
+    onOpenForum: () -> Unit,
     onFeedback: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -846,11 +846,11 @@ fun MushafPageTafsirSheet(
                                     Surface(
                                         onClick = {
                                             onDismiss()
-                                            onAskAiAboutAyah(ayah.surahNameAr, ayah.numberInSurah, ayah.textUthmani)
+                                            onOpenForum()
                                         },
                                         shape = RoundedCornerShape(12.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                        modifier = Modifier.heightIn(min = 42.dp)
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -858,13 +858,13 @@ fun MushafPageTafsirSheet(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Icon(
-                                                Icons.Rounded.AutoAwesome,
+                                                Icons.Rounded.Forum,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = "تدبّر أعمق بالمساعد الذكي",
+                                                text = "اسأل الشيخ عن هذه الآية",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary

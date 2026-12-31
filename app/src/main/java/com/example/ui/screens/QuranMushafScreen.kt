@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
@@ -140,7 +141,7 @@ import kotlinx.coroutines.launch
 fun QuranMushafScreen(
     initialSurahNumber: Int? = null,
     onConsumeInitialSurah: () -> Unit = {},
-    onAskAiAboutAyah: (surahName: String, ayahNumber: Int, ayahText: String) -> Unit = { _, _, _ -> },
+    onOpenForum: () -> Unit = {},
     onFeedback: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -456,10 +457,10 @@ fun QuranMushafScreen(
                 fontSizeSp = sz
                 QuranRepository.saveFontSize(context, sz)
             },
-            onAskAiAboutAyah = { sName, aNum, aText ->
+            onOpenForum = {
                 inspectedPageAyah = null
                 showFullMushafPages = false
-                onAskAiAboutAyah(sName, aNum, aText)
+                onOpenForum()
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -582,15 +583,15 @@ fun QuranMushafScreen(
                         onClick = {
                             inspectedPageAyah = null
                             showFullMushafPages = false
-                            onAskAiAboutAyah(pAyah.surahNameAr, pAyah.numberInSurah, pAyah.textUthmani)
+                            onOpenForum()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Sapphire900, contentColor = Amber500),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("تدبّر وتفسير أعمق بالمساعد الذكي", fontWeight = FontWeight.Bold)
+                        Text("اسأل الشيخ عن هذه الآية", fontWeight = FontWeight.Bold)
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1369,15 +1370,15 @@ fun QuranMushafScreen(
                     Button(
                         onClick = {
                             inspectedAyah = null
-                            onAskAiAboutAyah(activeSurah.nameAr, ayah.numberInSurah, ayah.textUthmani)
+                            onOpenForum()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Sapphire900, contentColor = Amber500),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("ask_ai_about_ayah_button")
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("ask_sheikh_about_ayah_button")
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("تدبّر وتفسير أعمق بالمساعد الذكي", fontWeight = FontWeight.Bold)
+                        Text("اسأل الشيخ عن هذه الآية", fontWeight = FontWeight.Bold)
                     }
 
                     // 4 Colored Bookmark Ribbons

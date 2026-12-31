@@ -260,7 +260,7 @@ fun MadaniFullPagesBrowser(
     onAyahTap: (QuranPageAyah) -> Unit,
     onFeedback: (String) -> Unit,
     onFontSizeChanged: (Int) -> Unit,
-    onAskAiAboutAyah: (surahName: String, ayahNumber: Int, ayahText: String) -> Unit = { _, _, _ -> },
+    onOpenForum: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -698,9 +698,9 @@ fun MadaniFullPagesBrowser(
                 tafsirEdition = ed
                 QuranRepository.saveTafsirEdition(context, ed)
             },
-            onAskAiAboutAyah = { sName, aNum, aText ->
+            onOpenForum = {
                 showPageTafsirSheet = false
-                onAskAiAboutAyah(sName, aNum, aText)
+                onOpenForum()
             },
             onFeedback = onFeedback,
             onDismiss = { showPageTafsirSheet = false }
